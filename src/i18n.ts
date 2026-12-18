@@ -1,0 +1,205 @@
+import { Lang } from './logic';
+
+export const LANGS: { id: Lang; label: string; speech: string }[] = [
+  { id: 'en', label: 'English', speech: 'en-IN' },
+  { id: 'hi', label: 'हिन्दी', speech: 'hi-IN' },
+  { id: 'kn', label: 'ಕನ್ನಡ', speech: 'kn-IN' },
+  { id: 'ml', label: 'മലയാളം', speech: 'ml-IN' },
+  { id: 'ta', label: 'தமிழ்', speech: 'ta-IN' },
+  { id: 'te', label: 'తెలుగు', speech: 'te-IN' },
+];
+
+type Dict = Record<string, string>;
+
+// UI words. English is the fallback for anything missing.
+const en: Dict = {
+  tab_home: 'Home', tab_customers: 'Customers', tab_reports: 'Reports', tab_settings: 'Settings',
+  tap_to_speak: 'Tap and speak', listening: 'Listening… tap to finish', reading: 'Reading your note…',
+  speak_hint: 'Say who, what, how much paid and how much is left. Example: “Raju anna took 3 crates of water, paid 200, 150 balance”.',
+  type_instead: 'Type instead', to_collect: 'To collect', today: 'Today', sales: 'Sales', collected: 'Collected', credit_given: 'Credit given',
+  check_save: 'Check and save', save: 'Save', saved: 'Saved', cancel: 'Cancel', delete: 'Delete', edit: 'Edit', undo: 'Undo', done: 'Done', add: 'Add',
+  customer: 'Customer', new_customer: 'New customer', items: 'Items', total: 'Bill total', paid: 'Paid now', balance: 'Balance',
+  old_balance: 'Old balance', new_balance: 'New balance', gave_credit: 'Gave goods', got_payment: 'Got payment', cash_sale: 'Cash sale',
+  waiting_notes: 'Voice notes waiting for internet', to_review: 'To check', recent: 'Recent entries', no_entries: 'No entries yet. Tap the mic and speak your first one.',
+  search: 'Search name or phone', add_customer: 'Add customer', name: 'Name', phone: 'Phone (WhatsApp)', owes_you: 'owes you', you_owe: 'advance',
+  settled: 'settled', send_reminder: 'Send reminder', share_statement: 'Share statement', receipt: 'Send receipt', call: 'Call', remind_me: 'Remind me',
+  days: 'days', all: 'All', owing: 'Owing', oldest: 'Oldest due', biggest: 'Biggest due',
+  shop: 'Shop', shop_name: 'Shop name', upi_id: 'UPI ID (for payment QR)', app_language: 'App language', message_language: 'WhatsApp message language',
+  speech_language: 'Speech language', auto_detect: 'Detect automatically', speak_back: 'Read the entry back aloud', products: 'Products and prices',
+  backup: 'Backup', export_csv: 'Export CSV', restore: 'Restore backup', demo: 'Load demo shop', api_key: 'Sarvam AI key',
+  confidence_low: 'Please check this one', not_sure_customer: 'Who is this?', mismatch: 'The numbers don’t add up. Please check.',
+  week: 'This week', month: 'This month', due_list: 'Who owes you', top_items: 'Top items', retry: 'Retry', play: 'Play', note: 'Note',
+};
+
+const hi: Dict = {
+  tab_home: 'होम', tab_customers: 'ग्राहक', tab_reports: 'रिपोर्ट', tab_settings: 'सेटिंग',
+  tap_to_speak: 'दबाएँ और बोलें', listening: 'सुन रहा है… रुकने के लिए दबाएँ', reading: 'आपकी बात पढ़ रहा है…',
+  speak_hint: 'बोलिए किसने क्या लिया, कितना दिया और कितना बाकी है। जैसे: “राजू भाई ने 3 क्रेट पानी लिया, 200 दिए, 150 बाकी”।',
+  type_instead: 'लिखकर डालें', to_collect: 'लेना बाकी', today: 'आज', sales: 'बिक्री', collected: 'वसूली', credit_given: 'उधार दिया',
+  check_save: 'जाँचें और सेव करें', save: 'सेव करें', saved: 'सेव हो गया', cancel: 'रद्द करें', delete: 'हटाएँ', edit: 'बदलें', undo: 'वापस लें', done: 'हो गया', add: 'जोड़ें',
+  customer: 'ग्राहक', new_customer: 'नया ग्राहक', items: 'सामान', total: 'कुल बिल', paid: 'अभी दिए', balance: 'बाकी',
+  old_balance: 'पुराना बाकी', new_balance: 'नया बाकी', gave_credit: 'सामान दिया', got_payment: 'पैसे मिले', cash_sale: 'नकद बिक्री',
+  waiting_notes: 'इंटरनेट का इंतज़ार कर रहे नोट', to_review: 'जाँचना है', recent: 'हाल की एंट्री', no_entries: 'अभी कोई एंट्री नहीं। माइक दबाकर पहली एंट्री बोलें।',
+  search: 'नाम या फ़ोन खोजें', add_customer: 'ग्राहक जोड़ें', name: 'नाम', phone: 'फ़ोन (WhatsApp)', owes_you: 'देना है', you_owe: 'एडवांस',
+  settled: 'हिसाब साफ़', send_reminder: 'याद दिलाएँ', share_statement: 'खाता भेजें', receipt: 'रसीद भेजें', call: 'कॉल', remind_me: 'मुझे याद दिलाएँ',
+  days: 'दिन', all: 'सभी', owing: 'बाकी वाले', oldest: 'सबसे पुराना', biggest: 'सबसे ज़्यादा',
+  shop: 'दुकान', shop_name: 'दुकान का नाम', upi_id: 'UPI ID (QR के लिए)', app_language: 'ऐप की भाषा', message_language: 'WhatsApp संदेश की भाषा',
+  speech_language: 'बोलने की भाषा', auto_detect: 'अपने आप पहचानें', speak_back: 'एंट्री बोलकर सुनाएँ', products: 'सामान और दाम',
+  backup: 'बैकअप', export_csv: 'CSV निकालें', restore: 'बैकअप वापस लाएँ', demo: 'डेमो दुकान देखें', api_key: 'Sarvam AI key',
+  confidence_low: 'कृपया इसे जाँचें', not_sure_customer: 'यह कौन है?', mismatch: 'हिसाब नहीं मिल रहा। कृपया जाँचें।',
+  week: 'इस हफ़्ते', month: 'इस महीने', due_list: 'किस पर कितना बाकी', top_items: 'सबसे ज़्यादा बिका', retry: 'फिर कोशिश', play: 'सुनें', note: 'नोट',
+};
+
+const kn: Dict = {
+  tab_home: 'ಮುಖಪುಟ', tab_customers: 'ಗ್ರಾಹಕರು', tab_reports: 'ವರದಿ', tab_settings: 'ಸೆಟ್ಟಿಂಗ್',
+  tap_to_speak: 'ಒತ್ತಿ ಮಾತನಾಡಿ', listening: 'ಕೇಳುತ್ತಿದೆ… ಮುಗಿಸಲು ಒತ್ತಿ', reading: 'ನಿಮ್ಮ ಮಾತು ಓದುತ್ತಿದೆ…',
+  speak_hint: 'ಯಾರು, ಏನು, ಎಷ್ಟು ಕೊಟ್ಟರು, ಎಷ್ಟು ಬಾಕಿ ಎಂದು ಹೇಳಿ. ಉದಾ: “ರಾಜು ಅಣ್ಣ 3 ಕ್ರೇಟ್ ನೀರು ತಗೊಂಡ್ರು, 200 ಕೊಟ್ರು, 150 ಬಾಕಿ”.',
+  type_instead: 'ಟೈಪ್ ಮಾಡಿ', to_collect: 'ಬರಬೇಕಾದದ್ದು', today: 'ಇಂದು', sales: 'ಮಾರಾಟ', collected: 'ಬಂದ ಹಣ', credit_given: 'ಕೊಟ್ಟ ಸಾಲ',
+  check_save: 'ಪರಿಶೀಲಿಸಿ ಉಳಿಸಿ', save: 'ಉಳಿಸಿ', saved: 'ಉಳಿಸಲಾಗಿದೆ', cancel: 'ರದ್ದು', delete: 'ಅಳಿಸಿ', edit: 'ಬದಲಿಸಿ', undo: 'ಹಿಂದಕ್ಕೆ', done: 'ಆಯಿತು', add: 'ಸೇರಿಸಿ',
+  customer: 'ಗ್ರಾಹಕ', new_customer: 'ಹೊಸ ಗ್ರಾಹಕ', items: 'ಸಾಮಾನು', total: 'ಒಟ್ಟು ಬಿಲ್', paid: 'ಈಗ ಕೊಟ್ಟದ್ದು', balance: 'ಬಾಕಿ',
+  old_balance: 'ಹಳೆ ಬಾಕಿ', new_balance: 'ಹೊಸ ಬಾಕಿ', gave_credit: 'ಸಾಮಾನು ಕೊಟ್ಟೆ', got_payment: 'ಹಣ ಬಂತು', cash_sale: 'ನಗದು ಮಾರಾಟ',
+  waiting_notes: 'ಇಂಟರ್ನೆಟ್‌ಗಾಗಿ ಕಾಯುತ್ತಿರುವ ನೋಟ್‌ಗಳು', to_review: 'ಪರಿಶೀಲಿಸಬೇಕು', recent: 'ಇತ್ತೀಚಿನ ಎಂಟ್ರಿ', no_entries: 'ಇನ್ನೂ ಎಂಟ್ರಿ ಇಲ್ಲ. ಮೈಕ್ ಒತ್ತಿ ಮಾತನಾಡಿ.',
+  search: 'ಹೆಸರು ಅಥವಾ ಫೋನ್ ಹುಡುಕಿ', add_customer: 'ಗ್ರಾಹಕರನ್ನು ಸೇರಿಸಿ', name: 'ಹೆಸರು', phone: 'ಫೋನ್ (WhatsApp)', owes_you: 'ಕೊಡಬೇಕು', you_owe: 'ಮುಂಗಡ',
+  settled: 'ಚುಕ್ತಾ', send_reminder: 'ನೆನಪಿಸಿ', share_statement: 'ಖಾತೆ ಕಳುಹಿಸಿ', receipt: 'ರಸೀದಿ ಕಳುಹಿಸಿ', call: 'ಕರೆ', remind_me: 'ನನಗೆ ನೆನಪಿಸಿ',
+  days: 'ದಿನ', all: 'ಎಲ್ಲಾ', owing: 'ಬಾಕಿ ಇರುವವರು', oldest: 'ಹಳೆಯ ಬಾಕಿ', biggest: 'ದೊಡ್ಡ ಬಾಕಿ',
+  shop: 'ಅಂಗಡಿ', shop_name: 'ಅಂಗಡಿ ಹೆಸರು', upi_id: 'UPI ID (QRಗಾಗಿ)', app_language: 'ಆ್ಯಪ್ ಭಾಷೆ', message_language: 'WhatsApp ಸಂದೇಶದ ಭಾಷೆ',
+  speech_language: 'ಮಾತಿನ ಭಾಷೆ', auto_detect: 'ತಾನಾಗಿ ಗುರುತಿಸು', speak_back: 'ಎಂಟ್ರಿಯನ್ನು ಓದಿ ಹೇಳು', products: 'ಸಾಮಾನು ಮತ್ತು ಬೆಲೆ',
+  backup: 'ಬ್ಯಾಕಪ್', export_csv: 'CSV ತೆಗೆಯಿರಿ', restore: 'ಬ್ಯಾಕಪ್ ಮರಳಿ ತನ್ನಿ', demo: 'ಡೆಮೊ ಅಂಗಡಿ', api_key: 'Sarvam AI key',
+  confidence_low: 'ದಯವಿಟ್ಟು ಪರಿಶೀಲಿಸಿ', not_sure_customer: 'ಇವರು ಯಾರು?', mismatch: 'ಲೆಕ್ಕ ಸರಿ ಹೊಂದುತ್ತಿಲ್ಲ. ಪರಿಶೀಲಿಸಿ.',
+  week: 'ಈ ವಾರ', month: 'ಈ ತಿಂಗಳು', due_list: 'ಯಾರು ಎಷ್ಟು ಕೊಡಬೇಕು', top_items: 'ಹೆಚ್ಚು ಮಾರಾಟ', retry: 'ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ', play: 'ಕೇಳಿ', note: 'ಟಿಪ್ಪಣಿ',
+};
+
+const ml: Dict = {
+  tab_home: 'ഹോം', tab_customers: 'ഇടപാടുകാർ', tab_reports: 'റിപ്പോർട്ട്', tab_settings: 'സെറ്റിംഗ്സ്',
+  tap_to_speak: 'അമർത്തി സംസാരിക്കൂ', listening: 'കേൾക്കുന്നു… നിർത്താൻ അമർത്തൂ', reading: 'നിങ്ങളുടെ കുറിപ്പ് വായിക്കുന്നു…',
+  speak_hint: 'ആര്, എന്ത്, എത്ര തന്നു, എത്ര ബാക്കി എന്ന് പറയൂ. ഉദാ: “രാജു ചേട്ടൻ 3 ക്രേറ്റ് വെള്ളം വാങ്ങി, 200 തന്നു, 150 ബാക്കി”.',
+  type_instead: 'ടൈപ്പ് ചെയ്യൂ', to_collect: 'കിട്ടാനുള്ളത്', today: 'ഇന്ന്', sales: 'വിൽപ്പന', collected: 'കിട്ടിയത്', credit_given: 'കടം കൊടുത്തത്',
+  check_save: 'പരിശോധിച്ച് സേവ് ചെയ്യൂ', save: 'സേവ്', saved: 'സേവ് ചെയ്തു', cancel: 'റദ്ദാക്കൂ', delete: 'മായ്ക്കൂ', edit: 'മാറ്റൂ', undo: 'തിരികെ', done: 'കഴിഞ്ഞു', add: 'ചേർക്കൂ',
+  customer: 'ഇടപാടുകാരൻ', new_customer: 'പുതിയ ഇടപാടുകാരൻ', items: 'സാധനങ്ങൾ', total: 'ആകെ ബിൽ', paid: 'ഇപ്പോൾ തന്നത്', balance: 'ബാക്കി',
+  old_balance: 'പഴയ ബാക്കി', new_balance: 'പുതിയ ബാക്കി', gave_credit: 'സാധനം കൊടുത്തു', got_payment: 'പണം കിട്ടി', cash_sale: 'കാഷ് വിൽപ്പന',
+  waiting_notes: 'ഇന്റർനെറ്റിനായി കാത്തിരിക്കുന്ന കുറിപ്പുകൾ', to_review: 'പരിശോധിക്കാൻ', recent: 'അടുത്തിടെ', no_entries: 'ഇതുവരെ ഒന്നുമില്ല. മൈക്ക് അമർത്തി പറയൂ.',
+  search: 'പേര് അല്ലെങ്കിൽ ഫോൺ', add_customer: 'ഇടപാടുകാരനെ ചേർക്കൂ', name: 'പേര്', phone: 'ഫോൺ (WhatsApp)', owes_you: 'തരാനുണ്ട്', you_owe: 'അഡ്വാൻസ്',
+  settled: 'തീർന്നു', send_reminder: 'ഓർമ്മിപ്പിക്കൂ', share_statement: 'കണക്ക് അയക്കൂ', receipt: 'രസീത് അയക്കൂ', call: 'വിളിക്കൂ', remind_me: 'എന്നെ ഓർമ്മിപ്പിക്കൂ',
+  days: 'ദിവസം', all: 'എല്ലാം', owing: 'ബാക്കിയുള്ളവർ', oldest: 'പഴയ ബാക്കി', biggest: 'വലിയ ബാക്കി',
+  shop: 'കട', shop_name: 'കടയുടെ പേര്', upi_id: 'UPI ID (QR-ന്)', app_language: 'ആപ്പ് ഭാഷ', message_language: 'WhatsApp സന്ദേശ ഭാഷ',
+  speech_language: 'സംസാര ഭാഷ', auto_detect: 'സ്വയം കണ്ടെത്തൂ', speak_back: 'എൻട്രി ഉറക്കെ വായിക്കൂ', products: 'സാധനങ്ങളും വിലയും',
+  backup: 'ബാക്കപ്പ്', export_csv: 'CSV എടുക്കൂ', restore: 'ബാക്കപ്പ് തിരികെ', demo: 'ഡെമോ കട', api_key: 'Sarvam AI key',
+  confidence_low: 'ദയവായി പരിശോധിക്കൂ', not_sure_customer: 'ഇത് ആരാണ്?', mismatch: 'കണക്ക് ശരിയാകുന്നില്ല. പരിശോധിക്കൂ.',
+  week: 'ഈ ആഴ്ച', month: 'ഈ മാസം', due_list: 'ആര് എത്ര തരാനുണ്ട്', top_items: 'കൂടുതൽ വിറ്റത്', retry: 'വീണ്ടും', play: 'കേൾക്കൂ', note: 'കുറിപ്പ്',
+};
+
+const ta: Dict = {
+  tab_home: 'முகப்பு', tab_customers: 'வாடிக்கையாளர்', tab_reports: 'அறிக்கை', tab_settings: 'அமைப்பு',
+  tap_to_speak: 'அழுத்திப் பேசுங்கள்', listening: 'கேட்கிறது… முடிக்க அழுத்துங்கள்', reading: 'உங்கள் குறிப்பைப் படிக்கிறது…',
+  speak_hint: 'யார், என்ன, எவ்வளவு கொடுத்தார், எவ்வளவு பாக்கி என்று சொல்லுங்கள். எ.கா: “ராஜு அண்ணா 3 கிரேட் தண்ணீர் வாங்கினார், 200 கொடுத்தார், 150 பாக்கி”.',
+  type_instead: 'தட்டச்சு செய்', to_collect: 'வர வேண்டியது', today: 'இன்று', sales: 'விற்பனை', collected: 'வசூல்', credit_given: 'கொடுத்த கடன்',
+  check_save: 'சரிபார்த்து சேமி', save: 'சேமி', saved: 'சேமிக்கப்பட்டது', cancel: 'ரத்து', delete: 'நீக்கு', edit: 'மாற்று', undo: 'திரும்பப் பெறு', done: 'முடிந்தது', add: 'சேர்',
+  customer: 'வாடிக்கையாளர்', new_customer: 'புதிய வாடிக்கையாளர்', items: 'பொருட்கள்', total: 'மொத்த பில்', paid: 'இப்போது கொடுத்தது', balance: 'பாக்கி',
+  old_balance: 'பழைய பாக்கி', new_balance: 'புதிய பாக்கி', gave_credit: 'பொருள் கொடுத்தேன்', got_payment: 'பணம் வந்தது', cash_sale: 'ரொக்க விற்பனை',
+  waiting_notes: 'இணையத்துக்காகக் காத்திருக்கும் குறிப்புகள்', to_review: 'சரிபார்க்க', recent: 'சமீபத்தியவை', no_entries: 'இன்னும் பதிவு இல்லை. மைக்கை அழுத்திப் பேசுங்கள்.',
+  search: 'பெயர் அல்லது போன்', add_customer: 'வாடிக்கையாளரைச் சேர்', name: 'பெயர்', phone: 'போன் (WhatsApp)', owes_you: 'தர வேண்டும்', you_owe: 'முன்பணம்',
+  settled: 'தீர்ந்தது', send_reminder: 'நினைவூட்டு', share_statement: 'கணக்கு அனுப்பு', receipt: 'ரசீது அனுப்பு', call: 'அழை', remind_me: 'எனக்கு நினைவூட்டு',
+  days: 'நாள்', all: 'அனைத்தும்', owing: 'பாக்கி உள்ளவர்', oldest: 'பழைய பாக்கி', biggest: 'பெரிய பாக்கி',
+  shop: 'கடை', shop_name: 'கடையின் பெயர்', upi_id: 'UPI ID (QR-க்கு)', app_language: 'செயலி மொழி', message_language: 'WhatsApp செய்தி மொழி',
+  speech_language: 'பேச்சு மொழி', auto_detect: 'தானாகக் கண்டறி', speak_back: 'பதிவை உரக்கப் படி', products: 'பொருட்களும் விலையும்',
+  backup: 'காப்பு', export_csv: 'CSV எடு', restore: 'காப்பை மீட்டெடு', demo: 'டெமோ கடை', api_key: 'Sarvam AI key',
+  confidence_low: 'தயவுசெய்து சரிபார்க்கவும்', not_sure_customer: 'இவர் யார்?', mismatch: 'கணக்கு பொருந்தவில்லை. சரிபார்க்கவும்.',
+  week: 'இந்த வாரம்', month: 'இந்த மாதம்', due_list: 'யார் எவ்வளவு தர வேண்டும்', top_items: 'அதிகம் விற்றவை', retry: 'மீண்டும்', play: 'கேள்', note: 'குறிப்பு',
+};
+
+const te: Dict = {
+  tab_home: 'హోమ్', tab_customers: 'కస్టమర్లు', tab_reports: 'రిపోర్ట్', tab_settings: 'సెట్టింగ్స్',
+  tap_to_speak: 'నొక్కి మాట్లాడండి', listening: 'వింటోంది… ఆపడానికి నొక్కండి', reading: 'మీ మాట చదువుతోంది…',
+  speak_hint: 'ఎవరు, ఏమి, ఎంత ఇచ్చారు, ఎంత బాకీ చెప్పండి. ఉదా: “రాజు అన్న 3 క్రేట్ల నీళ్ళు తీసుకున్నాడు, 200 ఇచ్చాడు, 150 బాకీ”.',
+  type_instead: 'టైప్ చేయండి', to_collect: 'రావలసింది', today: 'ఈరోజు', sales: 'అమ్మకాలు', collected: 'వసూలు', credit_given: 'ఇచ్చిన అప్పు',
+  check_save: 'చూసి సేవ్ చేయండి', save: 'సేవ్', saved: 'సేవ్ అయింది', cancel: 'రద్దు', delete: 'తొలగించు', edit: 'మార్చు', undo: 'వెనక్కి', done: 'అయింది', add: 'జోడించు',
+  customer: 'కస్టమర్', new_customer: 'కొత్త కస్టమర్', items: 'సరుకులు', total: 'మొత్తం బిల్లు', paid: 'ఇప్పుడు ఇచ్చింది', balance: 'బాకీ',
+  old_balance: 'పాత బాకీ', new_balance: 'కొత్త బాకీ', gave_credit: 'సరుకు ఇచ్చాను', got_payment: 'డబ్బు వచ్చింది', cash_sale: 'నగదు అమ్మకం',
+  waiting_notes: 'ఇంటర్నెట్ కోసం ఎదురుచూస్తున్న నోట్స్', to_review: 'చూడాలి', recent: 'ఇటీవలివి', no_entries: 'ఇంకా ఎంట్రీలు లేవు. మైక్ నొక్కి మాట్లాడండి.',
+  search: 'పేరు లేదా ఫోన్', add_customer: 'కస్టమర్‌ను జోడించు', name: 'పేరు', phone: 'ఫోన్ (WhatsApp)', owes_you: 'ఇవ్వాలి', you_owe: 'అడ్వాన్స్',
+  settled: 'తీరింది', send_reminder: 'గుర్తు చేయి', share_statement: 'ఖాతా పంపు', receipt: 'రసీదు పంపు', call: 'కాల్', remind_me: 'నాకు గుర్తు చేయి',
+  days: 'రోజులు', all: 'అన్నీ', owing: 'బాకీ ఉన్నవారు', oldest: 'పాత బాకీ', biggest: 'పెద్ద బాకీ',
+  shop: 'దుకాణం', shop_name: 'దుకాణం పేరు', upi_id: 'UPI ID (QR కోసం)', app_language: 'యాప్ భాష', message_language: 'WhatsApp సందేశ భాష',
+  speech_language: 'మాట్లాడే భాష', auto_detect: 'స్వయంగా గుర్తించు', speak_back: 'ఎంట్రీని చదివి వినిపించు', products: 'సరుకులు, ధరలు',
+  backup: 'బ్యాకప్', export_csv: 'CSV తీయి', restore: 'బ్యాకప్ తిరిగి తెచ్చు', demo: 'డెమో దుకాణం', api_key: 'Sarvam AI key',
+  confidence_low: 'దయచేసి చూడండి', not_sure_customer: 'వీరు ఎవరు?', mismatch: 'లెక్క సరిపోవడం లేదు. చూడండి.',
+  week: 'ఈ వారం', month: 'ఈ నెల', due_list: 'ఎవరు ఎంత ఇవ్వాలి', top_items: 'ఎక్కువ అమ్మినవి', retry: 'మళ్ళీ', play: 'విను', note: 'గమనిక',
+};
+
+const DICTS: Record<Lang, Dict> = { en, hi, kn, ml, ta, te };
+
+export function tr(lang: Lang, key: keyof typeof en | string): string {
+  return DICTS[lang]?.[key] ?? en[key] ?? key;
+}
+
+// ---------------------------------------------------------------- WhatsApp message templates
+
+interface MsgParts {
+  shop: string;
+  name: string;
+  items?: string;
+  total?: string;
+  paid?: string;
+  balance: string;
+  date?: string;
+  upi?: string;
+}
+
+type Tpl = { receipt: (p: MsgParts) => string; reminder: (p: MsgParts) => string; statementHead: (p: MsgParts) => string; thanks: string; upi: (u: string) => string };
+
+export const MSG: Record<Lang, Tpl> = {
+  en: {
+    receipt: (p) => `🧾 *${p.shop}*\nHello ${p.name},\n${p.date}\n${p.items ? `Items: ${p.items}\n` : ''}${p.total ? `Bill: ${p.total}\n` : ''}${p.paid ? `Paid: ${p.paid}\n` : ''}*Balance due: ${p.balance}*`,
+    reminder: (p) => `🙏 Namaste ${p.name},\nThis is a gentle reminder from *${p.shop}*. Your balance is *${p.balance}*. Please pay when you can.`,
+    statementHead: (p) => `📒 *${p.shop}*\nAccount of ${p.name}\nBalance: *${p.balance}*`,
+    thanks: 'Thank you!',
+    upi: (u) => `Pay by UPI: ${u}`,
+  },
+  hi: {
+    receipt: (p) => `🧾 *${p.shop}*\nनमस्ते ${p.name} जी,\n${p.date}\n${p.items ? `सामान: ${p.items}\n` : ''}${p.total ? `बिल: ${p.total}\n` : ''}${p.paid ? `जमा: ${p.paid}\n` : ''}*बाकी: ${p.balance}*`,
+    reminder: (p) => `🙏 नमस्ते ${p.name} जी,\n*${p.shop}* की ओर से याद दिला रहे हैं। आपका बाकी *${p.balance}* है। सुविधा अनुसार भुगतान कर दें।`,
+    statementHead: (p) => `📒 *${p.shop}*\n${p.name} जी का खाता\nबाकी: *${p.balance}*`,
+    thanks: 'धन्यवाद!',
+    upi: (u) => `UPI से भुगतान करें: ${u}`,
+  },
+  kn: {
+    receipt: (p) => `🧾 *${p.shop}*\nನಮಸ್ಕಾರ ${p.name},\n${p.date}\n${p.items ? `ಸಾಮಾನು: ${p.items}\n` : ''}${p.total ? `ಬಿಲ್: ${p.total}\n` : ''}${p.paid ? `ಕೊಟ್ಟದ್ದು: ${p.paid}\n` : ''}*ಬಾಕಿ: ${p.balance}*`,
+    reminder: (p) => `🙏 ನಮಸ್ಕಾರ ${p.name},\n*${p.shop}* ಇಂದ ಒಂದು ನೆನಪು. ನಿಮ್ಮ ಬಾಕಿ *${p.balance}*. ಅನುಕೂಲವಾದಾಗ ಪಾವತಿಸಿ.`,
+    statementHead: (p) => `📒 *${p.shop}*\n${p.name} ಅವರ ಖಾತೆ\nಬಾಕಿ: *${p.balance}*`,
+    thanks: 'ಧನ್ಯವಾದಗಳು!',
+    upi: (u) => `UPI ಮೂಲಕ ಪಾವತಿಸಿ: ${u}`,
+  },
+  ml: {
+    receipt: (p) => `🧾 *${p.shop}*\nനമസ്കാരം ${p.name},\n${p.date}\n${p.items ? `സാധനങ്ങൾ: ${p.items}\n` : ''}${p.total ? `ബിൽ: ${p.total}\n` : ''}${p.paid ? `തന്നത്: ${p.paid}\n` : ''}*ബാക്കി: ${p.balance}*`,
+    reminder: (p) => `🙏 നമസ്കാരം ${p.name},\n*${p.shop}*-ൽ നിന്നുള്ള ഓർമ്മപ്പെടുത്തൽ. നിങ്ങളുടെ ബാക്കി *${p.balance}* ആണ്. സൗകര്യം പോലെ അടയ്ക്കുക.`,
+    statementHead: (p) => `📒 *${p.shop}*\n${p.name}-ന്റെ കണക്ക്\nബാക്കി: *${p.balance}*`,
+    thanks: 'നന്ദി!',
+    upi: (u) => `UPI വഴി അടയ്ക്കാം: ${u}`,
+  },
+  ta: {
+    receipt: (p) => `🧾 *${p.shop}*\nவணக்கம் ${p.name},\n${p.date}\n${p.items ? `பொருட்கள்: ${p.items}\n` : ''}${p.total ? `பில்: ${p.total}\n` : ''}${p.paid ? `கொடுத்தது: ${p.paid}\n` : ''}*பாக்கி: ${p.balance}*`,
+    reminder: (p) => `🙏 வணக்கம் ${p.name},\n*${p.shop}* இலிருந்து ஒரு நினைவூட்டல். உங்கள் பாக்கி *${p.balance}*. வசதிப்படும்போது செலுத்தவும்.`,
+    statementHead: (p) => `📒 *${p.shop}*\n${p.name} கணக்கு\nபாக்கி: *${p.balance}*`,
+    thanks: 'நன்றி!',
+    upi: (u) => `UPI மூலம் செலுத்தவும்: ${u}`,
+  },
+  te: {
+    receipt: (p) => `🧾 *${p.shop}*\nనమస్కారం ${p.name},\n${p.date}\n${p.items ? `సరుకులు: ${p.items}\n` : ''}${p.total ? `బిల్లు: ${p.total}\n` : ''}${p.paid ? `ఇచ్చింది: ${p.paid}\n` : ''}*బాకీ: ${p.balance}*`,
+    reminder: (p) => `🙏 నమస్కారం ${p.name},\n*${p.shop}* నుండి చిన్న గుర్తు. మీ బాకీ *${p.balance}*. వీలైనప్పుడు చెల్లించండి.`,
+    statementHead: (p) => `📒 *${p.shop}*\n${p.name} ఖాతా\nబాకీ: *${p.balance}*`,
+    thanks: 'ధన్యవాదాలు!',
+    upi: (u) => `UPI ద్వారా చెల్లించండి: ${u}`,
+  },
+};
+
+/** What the phone says back after saving, in the shop's language. */
+export function spokenConfirm(lang: Lang, name: string, balance: string): string {
+  switch (lang) {
+    case 'hi': return `${name}, बाकी ${balance}`;
+    case 'kn': return `${name}, ಬಾಕಿ ${balance}`;
+    case 'ml': return `${name}, ബാക്കി ${balance}`;
+    case 'ta': return `${name}, பாக்கி ${balance}`;
+    case 'te': return `${name}, బాకీ ${balance}`;
+    default: return `${name}, balance ${balance}`;
+  }
+}

@@ -1,0 +1,168 @@
+// Speech-to-text and entry extraction through Sarvam AI (https://docs.sarvam.ai).
+// - Saaras v4 turns the shopkeeper's voice note into text. It is trained for 22 Indian languages and
+//   for code-mixed speech ("Raju anna 3 crate water tagondru"), and takes "keyterms" (our customer
+//   and product names) so names come out right.
+// - Sarvam 105B reads the text and returns structured khata entries as JSON. The app then checks every
+//   name against the real customer list and re-does the arithmetic (see draftFromAi in logic.ts).
+import { Platform } from 'react-native';
+import { AiEntry, AppData, Customer, Draft, DraftEntry, draftFromAi, newId, offlineParse, Product, SpeechLang, balances, fmtDate } from './logic';
+
+const BASE = 'https://api.sarvam.ai';
+
+export class AiError extends Error {
+  constructor(message: string, public kind: 'nokey' | 'offline' | 'auth' | 'quota' | 'server' | 'bad') {
+    super(message);
+  }
+}
+
+function classify(status: number, body: string): AiError {
+  if (status === 401 || status === 403) return new AiError('The Sarvam API key was refused. Check it in Settings.', 'auth');
+  if (status === 429 || /credit|quota|limit/i.test(body)) return new AiError('Sarvam says the free credits or rate limit ran out.', 'quota');
+  if (status >= 500) return new AiError('Sarvam is having trouble right now. The note is saved and will be retried.', 'server');
+  return new AiError(`Sarvam error ${status}: ${body.slice(0, 160)}`, 'bad');
+}
+
+async function post(path: string, key: string, init: { body: any; json?: boolean }, timeoutMs = 45000): Promise<any> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  let res: Response;
+  try {
+    res = await fetch(BASE + path, {
+      method: 'POST',
+      headers: { 'api-subscription-key': key, ...(init.json ? { 'Content-Type': 'application/json' } : {}) },
+      body: init.json ? JSON.stringify(init.body) : init.body,
+      signal: ctl.signal,
+    });
+  } catch (e: any) {
+    throw new AiError('No internet. The note is saved and will be read when you are back online.', 'offline');
+  } finally {
+    clearTimeout(timer);
+  }
+  const text = await res.text();
+  if (!res.ok) throw classify(res.status, text);
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new AiError('Sarvam sent back something unexpected.', 'bad');
+  }
+}
+
+/** Names the speech model should listen for. Sarvam allows up to 50. */
+export function keyterms(customers: Customer[], products: Product[]): string[] {
+  const out: string[] = [];
+  const push = (s?: string) => s && s.trim() && !out.includes(s.trim()) && out.push(s.trim());
+  // Most recent customers first: they are the most likely to be spoken about.
+  [...customers].sort((a, b) => b.createdAt - a.createdAt).forEach((c) => { push(c.name); c.aliases.slice(0, 1).forEach(push); });
+  products.forEach((p) => push(p.name));
+  return out.slice(0, 50);
+}
+
+export async function transcribe(
+  key: string,
+  audio: { uri: string; mime?: string },
+  lang: SpeechLang,
+  terms: string[],
+  mode: 'codemix' | 'transcribe' = 'codemix'
+): Promise<{ transcript: string; language?: string }> {
+  if (!key) throw new AiError('Add your Sarvam API key in Settings to read voice notes.', 'nokey');
+  const form = new FormData();
+  if (Platform.OS === 'web') {
+    const blob = await (await fetch(audio.uri)).blob();
+    form.append('file', blob, 'note.' + (blob.type.includes('webm') ? 'webm' : blob.type.includes('ogg') ? 'ogg' : 'm4a'));
+  } else {
+    // React Native's FormData uploads a local file from this { uri, name, type } shape.
+    form.append('file', { uri: audio.uri, name: 'note.m4a', type: audio.mime || 'audio/m4a' } as any);
+  }
+  form.append('model', 'saaras:v4');
+  form.append('mode', mode);
+  form.append('language_code', lang || 'unknown');
+  if (terms.length) form.append('keyterms', JSON.stringify(terms));
+  const r = await post('/speech-to-text', key, { body: form });
+  return { transcript: String(r.transcript || '').trim(), language: r.language_code };
+}
+
+const SYSTEM = `You are the bookkeeper for a small Indian shop (kirana, flower stall, canteen, auto stand, vegetable cart). The shopkeeper speaks short notes, often mixing Kannada, Hindi, Malayalam, Tamil, Telugu, Marathi, Bengali and English. Turn each note into khata (credit ledger) entries.
+
+Rules:
+- One entry per customer mentioned. A note can contain several customers.
+- customer_id: the id from the CUSTOMERS list if the spoken name is clearly that person (ignore honorifics like anna, akka, bhai, ji, sir, amma, chechi, chetta, garu, avaru, uncle, aunty, and nicknames that are obvious variants). Otherwise null.
+- customer_name: the person's name as spoken, written in Latin letters if it is a new customer (e.g. "Manjunath"), else the list name. Use "" for walk-in cash sales with no name.
+- type: "credit" when goods were given (whether or not something was paid now), "payment" when the customer only paid money back, "cash" for a fully-paid sale with no named customer.
+- items: what was taken, with qty, unit (kg, g, litre, packet, crate, dozen, piece, mora, plate, bottle, bag...), rate (price per unit) and amount (line total), using null when not said. Use the PRODUCTS list names and prices when an item matches.
+- total: value of goods given in this entry (0 for a pure payment). paid: money received now. balance_stated: the balance/baaki/udhaar amount if the speaker said one, else null. If only paid and balance are said, total = paid + balance.
+- Understand number words in every language: e.g. Kannada nooraivattu=150, innooru=200, aidu nooru=500, saavira=1000; Hindi dedh sau=150, dhai sau=250, pachchees=25, saadhe teen=3.5, sava=1.25; Malayalam nooru=100, anjuru=500, aayiram=1000, ara kilo=0.5 kg; Tamil nooru=100, aayiram=1000; Telugu vanda=100, veyyi=1000. "1.5k" = 1500. Amounts are rupees.
+- Words for paid: paid, kotru/kottaru/kottidare (kn), diya/diye/jama (hi), thannu/koduthu (ml), kuduthaanga (ta), ichharu/ichadu (te), gpay, phonepe, upi, cash. Words for still owed: baaki/bakki/balance/udhaar/credit/due/pending/kadan.
+- due_in_days if they say when it will be paid ("next week" = 7, "tomorrow" = 1, "monday" = days until Monday), else null.
+- note: anything else useful in short English (e.g. "will pay on Friday", "paid by GPay"). Else null.
+- confidence: 0 to 1, how sure you are this entry is exactly right. Lower it if the name, amounts or items were unclear.
+- Never invent amounts that were not said or that can't be computed from the PRODUCTS prices.
+
+Reply with only a JSON object of this shape:
+{"entries":[{"customer_id":string|null,"customer_name":string,"type":"credit"|"payment"|"cash","items":[{"name":string,"qty":number|null,"unit":string|null,"rate":number|null,"amount":number|null}],"total":number,"paid":number,"balance_stated":number|null,"due_in_days":number|null,"note":string|null,"confidence":number}]}`;
+
+function contextBlock(d: AppData): string {
+  const bal = balances(d);
+  const cust = d.customers
+    .slice(0, 300)
+    .map((c) => `${c.id} | ${c.name}${c.aliases.length ? ' (also: ' + c.aliases.slice(0, 4).join(', ') + ')' : ''} | owes ${bal.get(c.id) || 0}`)
+    .join('\n');
+  const prod = d.products.map((p) => `${p.name}${p.aliases.length ? ' (' + p.aliases.join(', ') + ')' : ''}${p.price != null ? ' | ₹' + p.price + (p.unit ? '/' + p.unit : '') : ''}`).join('\n');
+  return `TODAY: ${fmtDate(Date.now())} (${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date().getDay()]})\n\nCUSTOMERS (id | name | current balance):\n${cust || '(none yet)'}\n\nPRODUCTS:\n${prod || '(none)'}`;
+}
+
+function parseJson(s: string): any {
+  const cleaned = s.replace(/<think>[\s\S]*?<\/think>/g, '').replace(/```(json)?/g, '');
+  const a = cleaned.indexOf('{');
+  const b = cleaned.lastIndexOf('}');
+  if (a < 0 || b < a) throw new AiError('The AI did not return an entry.', 'bad');
+  return JSON.parse(cleaned.slice(a, b + 1));
+}
+
+export async function extract(key: string, model: string, d: AppData, transcript: string): Promise<DraftEntry[]> {
+  if (!key) throw new AiError('No Sarvam API key.', 'nokey');
+  const body: any = {
+    model: model || 'sarvam-105b',
+    messages: [
+      { role: 'system', content: SYSTEM },
+      { role: 'user', content: contextBlock(d) + '\n\nNOTE:\n' + transcript },
+    ],
+    temperature: 0.1,
+    max_tokens: 2500,
+    response_format: { type: 'json_object' },
+  };
+  if (body.model === 'sarvam-105b') body.reasoning_effort = 'low';
+  const r = await post('/v2/chat/completions', key, { body, json: true }, 60000);
+  const content: string = r?.choices?.[0]?.message?.content || '';
+  const parsed = parseJson(content);
+  const entries: AiEntry[] = Array.isArray(parsed?.entries) ? parsed.entries : Array.isArray(parsed) ? parsed : [parsed];
+  const ctx = { customers: d.customers, products: d.products };
+  return entries.map((e) => draftFromAi(e, ctx)).filter((e) => e.total || e.paid || e.items.length);
+}
+
+/** Full pipeline for text: AI when possible, otherwise the offline parser. */
+export async function textToDraft(key: string, d: AppData, text: string, extra: Partial<Draft> = {}): Promise<Draft> {
+  let entries: DraftEntry[] = [];
+  let engine: Draft['engine'] = 'ai';
+  try {
+    entries = await extract(key, d.settings.llmModel, d, text);
+  } catch (e) {
+    if (e instanceof AiError && (e.kind === 'auth' || e.kind === 'quota') && key) throw e;
+    engine = 'offline';
+    entries = offlineParse(text, { customers: d.customers, products: d.products });
+  }
+  if (!entries.length) {
+    engine = 'offline';
+    entries = offlineParse(text, { customers: d.customers, products: d.products });
+  }
+  return { id: newId(), at: Date.now(), transcript: text, source: 'text', entries, engine, ...extra };
+}
+
+export async function testKey(key: string): Promise<string> {
+  const r = await post(
+    '/v2/chat/completions',
+    key,
+    { body: { model: 'sarvam-105b', messages: [{ role: 'user', content: 'Reply with the word OK.' }], max_tokens: 400, reasoning_effort: null }, json: true },
+    30000
+  );
+  return String(r?.choices?.[0]?.message?.content || 'OK');
+}

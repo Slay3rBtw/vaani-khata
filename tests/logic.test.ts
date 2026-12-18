@@ -1,0 +1,72 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { romanize, normName, similarity, offlineParse, emptyData, demoData, balances, rupees, draftFromAi, normalizeDigits, statement, daysOwed } from '../src/logic.ts';
+
+const d = demoData(emptyData());
+const ctx = { customers: d.customers, products: d.products };
+const raju = d.customers.find((c) => c.name === 'Raju')!;
+
+test('romanize scripts', () => {
+  assert.equal(normName('ರಾಜು'), 'raju');
+  assert.equal(normName('राजू'), 'raju');
+  assert.equal(normName('Raaju'), 'raju');
+  assert.equal(normName('ഫാത്തിമ'), normName('Fatima'));
+  assert.equal(normName('रमेश'), 'rames');
+  assert.ok(similarity('Raju anna', 'Raju') > 0.9);
+  assert.ok(similarity('ಲಕ್ಷ್ಮಿ ಅಕ್ಕ', 'Lakshmi Akka') > 0.8, String(similarity('ಲಕ್ಷ್ಮಿ ಅಕ್ಕ', 'Lakshmi Akka')));
+  assert.ok(similarity('Suresh', 'Raju') < 0.5);
+});
+
+test('digits', () => {
+  assert.equal(normalizeDigits('₹1,500 ೨೦೦'), ' rs 1500 200');
+});
+
+test('english example', () => {
+  const [e] = offlineParse('Raju anna took 3 crates of water, paid 200, 150 balance', ctx);
+  assert.equal(e.customerId, raju.id);
+  assert.equal(e.paid, 200);
+  assert.equal(e.total, 350);
+  assert.equal(e.items[0].qty, 3);
+  assert.equal(e.kind, 'credit');
+});
+
+test('hinglish payment', () => {
+  const [e] = offlineParse('Raju ne 500 rupaye jama kiye', ctx);
+  assert.equal(e.customerId, raju.id);
+  assert.equal(e.paid, 500);
+  assert.equal(e.kind, 'payment');
+});
+
+test('kannada native script', () => {
+  const [e] = offlineParse('ರಾಜು ಅಣ್ಣ ಮೂರು ಕ್ರೇಟ್ ನೀರು ತಗೊಂಡ್ರು ಇನ್ನೂರು ಕೊಟ್ರು ನೂರೈವತ್ತು ಬಾಕಿ', ctx);
+  assert.equal(e.customerId, raju.id);
+  assert.equal(e.paid, 200); assert.equal(e.total, 350); assert.equal(e.items[0].qty, 3);
+});
+
+test('new customer + number words', () => {
+  const [e] = offlineParse('Manoj bought 2 kg rice, five hundred balance', ctx);
+  assert.equal(e.isNewCustomer, true);
+  assert.equal(e.customerName, 'Manoj');
+  assert.equal(e.total, 500);
+  assert.equal(e.items[0].name, 'Rice');
+});
+
+test('ai draft checks', () => {
+  const e = draftFromAi({ customer_id: raju.id, customer_name: 'ರಾಜು ಅಣ್ಣ', type: 'credit', items: [{ name: 'water', qty: 3, unit: 'crate' }], paid: 200, balance_stated: 150 }, ctx);
+  assert.equal(e.total, 350);
+  assert.equal(e.customerId, raju.id);
+  assert.equal(e.items[0].amount, 350);
+  assert.deepEqual(e.warnings, []);
+  const bad = draftFromAi({ customer_id: raju.id, customer_name: 'Fatima', type: 'payment', paid: 100 }, ctx);
+  assert.equal(bad.customerName, 'Fatima');
+  assert.equal(bad.kind, 'payment');
+});
+
+test('balances', () => {
+  const b = balances(d);
+  assert.equal(b.get(raju.id), 250);
+  assert.equal(rupees(123456.5), '₹1,23,456.50');
+  const st = statement(d, raju.id);
+  assert.equal(st.closing, 250);
+  assert.ok(daysOwed(d, raju.id) >= 11);
+});
