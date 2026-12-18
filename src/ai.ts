@@ -4,6 +4,7 @@
 //   and product names) so names come out right.
 // - Sarvam 105B reads the text and returns structured khata entries as JSON. The app then checks every
 //   name against the real customer list and re-does the arithmetic (see draftFromAi in logic.ts).
+import { File, UploadType } from 'expo-file-system';
 import { Platform } from 'react-native';
 import { AiEntry, AppData, Customer, Draft, DraftEntry, draftFromAi, newId, offlineParse, Product, SpeechLang, balances, fmtDate } from './logic';
 
@@ -66,19 +67,39 @@ export async function transcribe(
   mode: 'codemix' | 'transcribe' = 'codemix'
 ): Promise<{ transcript: string; language?: string }> {
   if (!key) throw new AiError('Add your Sarvam API key in Settings to read voice notes.', 'nokey');
-  const form = new FormData();
+  const fields: Record<string, string> = { model: 'saaras:v4', mode, language_code: lang || 'unknown' };
+  if (terms.length) fields.keyterms = JSON.stringify(terms);
+  let r: any;
   if (Platform.OS === 'web') {
+    const form = new FormData();
     const blob = await (await fetch(audio.uri)).blob();
     form.append('file', blob, 'note.' + (blob.type.includes('webm') ? 'webm' : blob.type.includes('ogg') ? 'ogg' : 'm4a'));
+    Object.entries(fields).forEach(([k, v]) => form.append(k, v));
+    r = await post('/speech-to-text', key, { body: form });
   } else {
-    // React Native's FormData uploads a local file from this { uri, name, type } shape.
-    form.append('file', { uri: audio.uri, name: 'note.m4a', type: audio.mime || 'audio/m4a' } as any);
+    // Native multipart upload straight from the file on disk (more reliable than fetch + FormData on phones).
+    const file = new File(audio.uri);
+    if (!file.exists) throw new AiError('The recording file is missing. Please record the note again.', 'bad');
+    let res;
+    try {
+      res = await file.upload(BASE + '/speech-to-text', {
+        httpMethod: 'POST',
+        uploadType: UploadType.MULTIPART,
+        fieldName: 'file',
+        mimeType: audio.mime || 'audio/mp4',
+        headers: { 'api-subscription-key': key },
+        parameters: fields,
+      });
+    } catch (e: any) {
+      throw new AiError(`Could not reach Sarvam (${e?.message || e}). The note is saved; tap Retry when you are online.`, 'offline');
+    }
+    if (res.status < 200 || res.status >= 300) throw classify(res.status, res.body || '');
+    try {
+      r = JSON.parse(res.body);
+    } catch {
+      throw new AiError('Sarvam sent back something unexpected.', 'bad');
+    }
   }
-  form.append('model', 'saaras:v4');
-  form.append('mode', mode);
-  form.append('language_code', lang || 'unknown');
-  if (terms.length) form.append('keyterms', JSON.stringify(terms));
-  const r = await post('/speech-to-text', key, { body: form });
   return { transcript: String(r.transcript || '').trim(), language: r.language_code };
 }
 
