@@ -38,7 +38,7 @@ interface Store {
   setSettings: (p: Partial<Settings>) => void;
   replaceAll: (d: AppData) => void;
   /** Read a recorded note. Resolves with the draft, or null if it was queued for later. */
-  processNote: (note: VoiceNote) => Promise<Draft | null>;
+  processNote: (note: VoiceNote, hint?: Customer) => Promise<Draft | null>;
   addNote: (note: VoiceNote) => void;
   /** Save confirmed entries to the ledger. Creates new customers as needed. Returns the saved txns. */
   commitDraft: (draft: Draft, entries: DraftEntry[]) => Txn[];
@@ -115,7 +115,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const running = useRef(new Set<string>());
   const processNote = useCallback(
-    async (note: VoiceNote): Promise<Draft | null> => {
+    async (note: VoiceNote, hint?: Customer): Promise<Draft | null> => {
       if (running.current.has(note.id)) return null;
       running.current.add(note.id);
       setBusy(new Set(running.current));
@@ -129,12 +129,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         let entries: DraftEntry[];
         let engine: Draft['engine'] = 'ai';
         try {
-          entries = await extract(keyRef.current, d.settings.llmModel, dataRef.current, transcript);
+          entries = await extract(keyRef.current, d.settings.llmModel, dataRef.current, transcript, hint);
           if (!entries.length) throw new Error('empty');
         } catch (e) {
           if (e instanceof AiError && e.kind === 'offline') throw e;
           engine = 'offline';
           entries = offlineParse(transcript, { customers: d.customers, products: d.products });
+          if (hint) entries = entries.map((e) => (e.customerId ? e : { ...e, customerId: hint.id, customerName: hint.name, isNewCustomer: false, warnings: e.warnings.filter((w) => w !== 'no_customer') }));
         }
         const draft: Draft = { id: newId(), at: note.at, transcript, speechLang: language, audioUri: note.uri, source: 'voice', entries, engine };
         quiet((x) => ({ ...x, notes: x.notes.filter((n) => n.id !== note.id), drafts: [...x.drafts, draft] }));
@@ -142,7 +143,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       } catch (e: any) {
         const kind = e instanceof AiError ? e.kind : 'bad';
         setStatus(kind === 'offline' || kind === 'server' || kind === 'nokey' ? 'pending' : 'failed', e?.message || String(e));
-        if (kind === 'offline') setOnline(false);
         throw e;
       } finally {
         running.current.delete(note.id);

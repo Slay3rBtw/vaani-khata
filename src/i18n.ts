@@ -1,4 +1,4 @@
-import { Lang } from './logic';
+import { Item, itemsShort, Lang, rupees } from './logic';
 
 export const LANGS: { id: Lang; label: string; speech: string }[] = [
   { id: 'en', label: 'English', speech: 'en-IN' },
@@ -13,6 +13,7 @@ type Dict = Record<string, string>;
 
 // UI words. English is the fallback for anything missing.
 const en: Dict = {
+  voice_note: 'Voice note', now_owes: 'now owes', change_details: 'Change details', save_auto: 'Save clear entries without asking', save_auto_hint: 'Entries the app is sure about are saved straight away. You can still undo.', speak_for: 'Speak for', heard: 'Heard', tap_play: 'Tap ▶ to hear the note again', advance_now: 'advance now', settled_now: 'all settled now',
   tab_home: 'Home', tab_customers: 'Customers', tab_reports: 'Reports', tab_settings: 'Settings',
   tap_to_speak: 'Tap and speak', listening: 'Listening… tap to finish', reading: 'Reading your note…',
   speak_hint: 'Say who, what, how much paid and how much is left. Example: “Raju anna took 3 crates of water, paid 200, 150 balance”.',
@@ -32,6 +33,7 @@ const en: Dict = {
 };
 
 const hi: Dict = {
+  voice_note: 'वॉइस नोट', now_owes: 'पर अब बाकी', change_details: 'बदलाव करें', save_auto: 'साफ़ एंट्री बिना पूछे सेव करें', save_auto_hint: 'जिन एंट्री पर ऐप को पक्का भरोसा है, वे सीधे सेव होंगी। फिर भी वापस ले सकते हैं।', speak_for: 'के लिए बोलें', heard: 'सुना', advance_now: 'अब एडवांस', settled_now: 'हिसाब साफ़',
   tab_home: 'होम', tab_customers: 'ग्राहक', tab_reports: 'रिपोर्ट', tab_settings: 'सेटिंग',
   tap_to_speak: 'दबाएँ और बोलें', listening: 'सुन रहा है… रुकने के लिए दबाएँ', reading: 'आपकी बात पढ़ रहा है…',
   speak_hint: 'बोलिए किसने क्या लिया, कितना दिया और कितना बाकी है। जैसे: “राजू भाई ने 3 क्रेट पानी लिया, 200 दिए, 150 बाकी”।',
@@ -51,6 +53,7 @@ const hi: Dict = {
 };
 
 const kn: Dict = {
+  voice_note: 'ವಾಯ್ಸ್ ನೋಟ್', now_owes: 'ಈಗ ಬಾಕಿ', change_details: 'ಬದಲಿಸಿ', save_auto: 'ಖಚಿತ ಎಂಟ್ರಿಗಳನ್ನು ಕೇಳದೆ ಉಳಿಸು', save_auto_hint: 'ಆ್ಯಪ್‌ಗೆ ಖಚಿತವಿರುವ ಎಂಟ್ರಿಗಳು ನೇರವಾಗಿ ಉಳಿಯುತ್ತವೆ. ಹಿಂದಕ್ಕೆ ತೆಗೆಯಬಹುದು.', speak_for: 'ಗಾಗಿ ಮಾತನಾಡಿ', heard: 'ಕೇಳಿದ್ದು', advance_now: 'ಈಗ ಮುಂಗಡ', settled_now: 'ಚುಕ್ತಾ ಆಯಿತು',
   tab_home: 'ಮುಖಪುಟ', tab_customers: 'ಗ್ರಾಹಕರು', tab_reports: 'ವರದಿ', tab_settings: 'ಸೆಟ್ಟಿಂಗ್',
   tap_to_speak: 'ಒತ್ತಿ ಮಾತನಾಡಿ', listening: 'ಕೇಳುತ್ತಿದೆ… ಮುಗಿಸಲು ಒತ್ತಿ', reading: 'ನಿಮ್ಮ ಮಾತು ಓದುತ್ತಿದೆ…',
   speak_hint: 'ಯಾರು, ಏನು, ಎಷ್ಟು ಕೊಟ್ಟರು, ಎಷ್ಟು ಬಾಕಿ ಎಂದು ಹೇಳಿ. ಉದಾ: “ರಾಜು ಅಣ್ಣ 3 ಕ್ರೇಟ್ ನೀರು ತಗೊಂಡ್ರು, 200 ಕೊಟ್ರು, 150 ಬಾಕಿ”.',
@@ -70,6 +73,7 @@ const kn: Dict = {
 };
 
 const ml: Dict = {
+  voice_note: 'വോയ്സ് നോട്ട്', now_owes: 'ഇപ്പോൾ ബാക്കി', change_details: 'മാറ്റം വരുത്തൂ', save_auto: 'ഉറപ്പുള്ള എൻട്രികൾ ചോദിക്കാതെ സേവ് ചെയ്യൂ', save_auto_hint: 'ആപ്പിന് ഉറപ്പുള്ളവ നേരിട്ട് സേവ് ആകും. തിരികെ എടുക്കാം.', speak_for: 'നായി പറയൂ', heard: 'കേട്ടത്', advance_now: 'ഇപ്പോൾ അഡ്വാൻസ്', settled_now: 'കണക്ക് തീർന്നു',
   tab_home: 'ഹോം', tab_customers: 'ഇടപാടുകാർ', tab_reports: 'റിപ്പോർട്ട്', tab_settings: 'സെറ്റിംഗ്സ്',
   tap_to_speak: 'അമർത്തി സംസാരിക്കൂ', listening: 'കേൾക്കുന്നു… നിർത്താൻ അമർത്തൂ', reading: 'നിങ്ങളുടെ കുറിപ്പ് വായിക്കുന്നു…',
   speak_hint: 'ആര്, എന്ത്, എത്ര തന്നു, എത്ര ബാക്കി എന്ന് പറയൂ. ഉദാ: “രാജു ചേട്ടൻ 3 ക്രേറ്റ് വെള്ളം വാങ്ങി, 200 തന്നു, 150 ബാക്കി”.',
@@ -89,6 +93,7 @@ const ml: Dict = {
 };
 
 const ta: Dict = {
+  voice_note: 'குரல் குறிப்பு', now_owes: 'இப்போது பாக்கி', change_details: 'மாற்று', save_auto: 'உறுதியான பதிவுகளைக் கேட்காமல் சேமி', save_auto_hint: 'செயலிக்கு உறுதியானவை நேரடியாகச் சேமிக்கப்படும். திரும்பப் பெறலாம்.', speak_for: 'க்காகப் பேசு', heard: 'கேட்டது', advance_now: 'இப்போது முன்பணம்', settled_now: 'கணக்கு தீர்ந்தது',
   tab_home: 'முகப்பு', tab_customers: 'வாடிக்கையாளர்', tab_reports: 'அறிக்கை', tab_settings: 'அமைப்பு',
   tap_to_speak: 'அழுத்திப் பேசுங்கள்', listening: 'கேட்கிறது… முடிக்க அழுத்துங்கள்', reading: 'உங்கள் குறிப்பைப் படிக்கிறது…',
   speak_hint: 'யார், என்ன, எவ்வளவு கொடுத்தார், எவ்வளவு பாக்கி என்று சொல்லுங்கள். எ.கா: “ராஜு அண்ணா 3 கிரேட் தண்ணீர் வாங்கினார், 200 கொடுத்தார், 150 பாக்கி”.',
@@ -108,6 +113,7 @@ const ta: Dict = {
 };
 
 const te: Dict = {
+  voice_note: 'వాయిస్ నోట్', now_owes: 'ఇప్పుడు బాకీ', change_details: 'మార్చు', save_auto: 'ఖచ్చితమైన ఎంట్రీలను అడగకుండా సేవ్ చేయి', save_auto_hint: 'యాప్‌కు ఖచ్చితంగా తెలిసినవి నేరుగా సేవ్ అవుతాయి. వెనక్కి తీసుకోవచ్చు.', speak_for: 'కోసం మాట్లాడండి', heard: 'విన్నది', advance_now: 'ఇప్పుడు అడ్వాన్స్', settled_now: 'బాకీ తీరింది',
   tab_home: 'హోమ్', tab_customers: 'కస్టమర్లు', tab_reports: 'రిపోర్ట్', tab_settings: 'సెట్టింగ్స్',
   tap_to_speak: 'నొక్కి మాట్లాడండి', listening: 'వింటోంది… ఆపడానికి నొక్కండి', reading: 'మీ మాట చదువుతోంది…',
   speak_hint: 'ఎవరు, ఏమి, ఎంత ఇచ్చారు, ఎంత బాకీ చెప్పండి. ఉదా: “రాజు అన్న 3 క్రేట్ల నీళ్ళు తీసుకున్నాడు, 200 ఇచ్చాడు, 150 బాకీ”.',
@@ -202,4 +208,26 @@ export function spokenConfirm(lang: Lang, name: string, balance: string): string
     case 'te': return `${name}, బాకీ ${balance}`;
     default: return `${name}, balance ${balance}`;
   }
+}
+
+/** A one-line, plain-language title for an entry, e.g. "Raju took 3 crate water · paid ₹200". */
+export function entryTitle(lang: Lang, e: { name: string; kind: string; items: string; total: string; paid: string; hasPaid: boolean }): string {
+  const what = e.items || e.total;
+  const n = e.name;
+  const P: Record<Lang, { took: () => string; paidAlso: () => string; payment: () => string; cash: () => string }> = {
+    en: { took: () => `${n} took ${what}`, paidAlso: () => ` · paid ${e.paid}`, payment: () => `${n} paid ${e.paid}`, cash: () => `Cash sale · ${what}` },
+    hi: { took: () => `${n} ने ${what} लिया`, paidAlso: () => ` · ${e.paid} दिए`, payment: () => `${n} ने ${e.paid} दिए`, cash: () => `नकद बिक्री · ${what}` },
+    kn: { took: () => `${n} ${what} ತಗೊಂಡ್ರು`, paidAlso: () => ` · ${e.paid} ಕೊಟ್ರು`, payment: () => `${n} ${e.paid} ಕೊಟ್ರು`, cash: () => `ನಗದು ಮಾರಾಟ · ${what}` },
+    ml: { took: () => `${n} ${what} വാങ്ങി`, paidAlso: () => ` · ${e.paid} തന്നു`, payment: () => `${n} ${e.paid} തന്നു`, cash: () => `കാഷ് വിൽപ്പന · ${what}` },
+    ta: { took: () => `${n} ${what} வாங்கினார்`, paidAlso: () => ` · ${e.paid} கொடுத்தார்`, payment: () => `${n} ${e.paid} கொடுத்தார்`, cash: () => `ரொக்க விற்பனை · ${what}` },
+    te: { took: () => `${n} ${what} తీసుకున్నారు`, paidAlso: () => ` · ${e.paid} ఇచ్చారు`, payment: () => `${n} ${e.paid} ఇచ్చారు`, cash: () => `నగదు అమ్మకం · ${what}` },
+  };
+  const L = P[lang] || P.en;
+  if (e.kind === 'payment') return L.payment();
+  if (e.kind === 'cash' || !n) return L.cash();
+  return L.took() + (e.hasPaid ? L.paidAlso() : '');
+}
+
+export function titleFor(lang: Lang, name: string, x: { kind: string; items: Item[]; total: number; paid: number }): string {
+  return entryTitle(lang, { name, kind: x.kind, items: itemsShort(x.items), total: rupees(x.total), paid: rupees(x.paid), hasPaid: x.paid > 0 });
 }

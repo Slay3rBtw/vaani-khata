@@ -36,6 +36,11 @@ updates Raju's running balance, reads it back aloud, and offers a WhatsApp recei
 ## Features
 
 - Big one-tap mic, live listening level, read-back in the shop's language (device text-to-speech).
+- Every entry gets a plain title in your language (“Raju took 3 crate water · paid ₹200”) and a ▶ button
+  to replay the original voice note, on the Home list, in each customer's khata and on waiting notes.
+- Speak straight into a customer's khata from their page: no need to say the name.
+- Forgives slips: “paod 200”, “300 balnce”, “500 rupess” and misheard names still work.
+- Optional: save entries the app is sure about without asking (Settings), with Undo.
 - “Type instead” for noisy places.
 - Customers with running balance, days owed, last payment, credit limit warning, other names (aliases).
 - Every entry: goods given, payment received or cash sale, items with qty/unit/amount, notes, the original

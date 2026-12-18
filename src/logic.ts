@@ -437,6 +437,35 @@ const RS_WORDS = new Set(['rs', 'rupees', 'rupee', 'rupaye', 'rupay', 'rupai', '
 const UNITS = new Set(['kg', 'kilo', 'kilos', 'g', 'gram', 'grams', 'litre', 'liter', 'litres', 'l', 'ltr', 'packet', 'packets', 'pkt', 'crate', 'crates', 'box', 'boxes', 'dozen', 'piece', 'pieces', 'pcs', 'bottle', 'bottles', 'bag', 'bags', 'bundle', 'plate', 'plates', 'cup', 'cups', 'meter', 'metre', 'mora', 'muzhan', 'tin', 'can', 'tray', 'trays', 'sack'].map(normName));
 const FILLER = new Set(['and', 'aur', 'mattu', 'um', 'the', 'a', 'of', 'to', 'for', 'is', 'has', 'he', 'she', 'ne', 'ko', 'ka', 'ki', 'ke', 'se', 'hai', 'tha', 'avanu', 'avalu', 'ivanu', 'avaru', 'avan', 'aval', 'adu', 'ide', 'ittu', 'and', 'with', 'today', 'aaj', 'ivattu', 'innu', 'indru', 'eroju', 'ivatu', 'ivaga', 'now', 'abhi', 'also', 'bhi', 'u', 'mele', 'mela'].map(normName));
 
+// Typing slips ("paod", "balnce", "rupess") should still count. Short words need the first and last
+// letters to match so "case" doesn't turn into "cash".
+const fuzzyCache = new Map<string, boolean>();
+function closeTo(word: string, n: string): boolean {
+  if (word === n) return true;
+  if (n.length < 4 || word.length < 4 || n[0] !== word[0]) return false;
+  const d = levenshtein(word, n);
+  if (n.length === 4) return d === 1 && n[3] === word[word.length - 1] && word.length === 4;
+  return d <= (n.length >= 7 ? 2 : 1);
+}
+export function fuzzyIn(set: Set<string>, n: string, tag = ''): boolean {
+  if (set.has(n)) return true;
+  if (n.length < 4 || /\d/.test(n)) return false;
+  const k = tag + '|' + n;
+  let r = fuzzyCache.get(k);
+  if (r == null) {
+    r = false;
+    for (const w of set) if (closeTo(w, n)) { r = true; break; }
+    fuzzyCache.set(k, r);
+  }
+  return r;
+}
+function numWord(n: string): number | undefined {
+  if (NUM_WORDS[n] != null) return NUM_WORDS[n];
+  if (n.length < 5) return undefined;
+  for (const w in NUM_WORDS) if (w.length >= 5 && closeTo(w, n)) return NUM_WORDS[w];
+  return undefined;
+}
+
 /** Turn Indic digits into ASCII and "1,500" / "₹1500" / "1.5k" into plain numbers. */
 export function normalizeDigits(s: string): string {
   let out = '';
@@ -462,7 +491,7 @@ function tokenize(text: string): Tok[] {
     .map((raw) => {
       const clean = raw.replace(/[.]+$/, '');
       const n = normName(clean);
-      const num = /^\d+(\.\d+)?$/.test(clean) ? Number(clean) : NUM_WORDS[n];
+      const num = /^\d+(\.\d+)?$/.test(clean) ? Number(clean) : numWord(n);
       return { raw: clean, n, num };
     });
   // Merge "two hundred", "3 hundred", "paanch sau", "1 thousand 500", "hundred fifty"
@@ -519,25 +548,25 @@ export function offlineParse(text: string, ctx: ParseContext): DraftEntry[] {
     const t = toks[i];
     if (t.num == null || used.has(i)) continue;
     const nxt = toks[i + 1];
-    const isMoney = (nxt && RS_WORDS.has(nxt.n)) || (toks[i - 1] && RS_WORDS.has(toks[i - 1].n));
+    const isMoney = (nxt && fuzzyIn(RS_WORDS, nxt.n, 'r')) || (toks[i - 1] && fuzzyIn(RS_WORDS, toks[i - 1].n, 'r'));
     // The nearest keyword decides what a number means: "paid 200, 150 balance".
     let role: 'due' | 'paid' | 'total' | null = null;
     for (let dd = 1; dd <= 3 && !role; dd++)
       for (const j of [i - dd, i + dd]) {
         const k = toks[j];
         if (!k || used.has(j) || role) continue;
-        if (DUE_WORDS.has(k.n) && due == null) role = 'due';
-        else if (PAID_WORDS.has(k.n) && paid == null) role = 'paid';
-        else if (TOTAL_WORDS.has(k.n) && total == null) role = 'total';
+        if (fuzzyIn(DUE_WORDS, k.n, 'd') && due == null) role = 'due';
+        else if (fuzzyIn(PAID_WORDS, k.n, 'p') && paid == null) role = 'paid';
+        else if (fuzzyIn(TOTAL_WORDS, k.n, 't') && total == null) role = 'total';
       }
     if (role === 'due' && due == null) { due = t.num; used.add(i); continue; }
     if (role === 'paid' && paid == null) { paid = t.num; used.add(i); continue; }
     if (role === 'total' && total == null) { total = t.num; used.add(i); continue; }
-    if (!isMoney && nxt && (UNITS.has(nxt.n) || !isKeyword(nxt.n)) && nxt.num == null) {
+    if (!isMoney && nxt && (fuzzyIn(UNITS, nxt.n, 'u') || !isKeyword(nxt.n)) && nxt.num == null) {
       // "3 crates of water", "2 kg rice"
       let j = i + 1;
       let unit: string | undefined;
-      if (UNITS.has(toks[j].n)) { unit = toks[j].raw; used.add(j); j++; }
+      if (fuzzyIn(UNITS, toks[j].n, 'u')) { unit = toks[j].raw; used.add(j); j++; }
       while (toks[j] && FILLER.has(toks[j].n)) j++;
       const nameToks: string[] = [];
       while (toks[j] && toks[j].num == null && !isKeyword(toks[j].n) && !FILLER.has(toks[j].n) && nameToks.length < 3) { nameToks.push(toks[j].raw); used.add(j); j++; }
@@ -556,7 +585,7 @@ export function offlineParse(text: string, ctx: ParseContext): DraftEntry[] {
     }
     if (total == null) { total = t.num; used.add(i); }
   }
-  const tookSomething = toks.some((t) => TOOK_WORDS.has(t.n)) || items.length > 0;
+  const tookSomething = toks.some((t) => fuzzyIn(TOOK_WORDS, t.n, 'k')) || items.length > 0;
   let entry: DraftEntry = {
     customerId: cust?.c.id ?? null,
     customerName,
@@ -575,7 +604,7 @@ export function offlineParse(text: string, ctx: ParseContext): DraftEntry[] {
 }
 
 function isKeyword(n: string) {
-  return PAID_WORDS.has(n) || DUE_WORDS.has(n) || TOTAL_WORDS.has(n) || TOOK_WORDS.has(n) || RS_WORDS.has(n) || FILLER.has(n) || UNITS.has(n);
+  return fuzzyIn(PAID_WORDS, n, 'p') || fuzzyIn(DUE_WORDS, n, 'd') || fuzzyIn(TOTAL_WORDS, n, 't') || fuzzyIn(TOOK_WORDS, n, 'k') || fuzzyIn(RS_WORDS, n, 'r') || FILLER.has(n) || fuzzyIn(UNITS, n, 'u');
 }
 
 // ---------------------------------------------------------------- AI result -> drafts
@@ -667,4 +696,11 @@ export function demoData(base: AppData): AppData {
     tx(null, 0.2, 'cash', [{ name: 'Milk', qty: 2, unit: 'packet', rate: 28, amount: 56 }], 56, 56),
   ];
   return { ...base, customers: [raju, lakshmi, suresh, fatima], products, txns, settings: { ...base.settings, shopName: base.settings.shopName || 'Sri Lakshmi Stores', onboarded: true } };
+}
+
+/** "3 crate water, 2 kg rice +1" — short enough for one line. */
+export function itemsShort(items: Item[], max = 2): string {
+  const named = items.filter((i) => i.name && i.name.trim());
+  const parts = named.slice(0, max).map((i) => [i.qty != null ? (Number.isInteger(i.qty) ? String(i.qty) : String(round2(i.qty))) : '', i.unit && !i.name.toLowerCase().includes(i.unit.toLowerCase()) ? i.unit : '', i.name].filter(Boolean).join(' '));
+  return parts.join(', ') + (named.length > max ? ` +${named.length - max}` : '');
 }

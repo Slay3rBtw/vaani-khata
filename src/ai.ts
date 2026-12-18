@@ -5,6 +5,7 @@
 // - Sarvam 105B reads the text and returns structured khata entries as JSON. The app then checks every
 //   name against the real customer list and re-does the arithmetic (see draftFromAi in logic.ts).
 import { File, UploadType } from 'expo-file-system';
+import { waitForFile } from './audio';
 import { Platform } from 'react-native';
 import { AiEntry, AppData, Customer, Draft, DraftEntry, draftFromAi, newId, offlineParse, Product, SpeechLang, balances, fmtDate } from './logic';
 
@@ -78,8 +79,9 @@ export async function transcribe(
     r = await post('/speech-to-text', key, { body: form });
   } else {
     // Native multipart upload straight from the file on disk (more reliable than fetch + FormData on phones).
+    const ready = await waitForFile(audio.uri);
     const file = new File(audio.uri);
-    if (!file.exists) throw new AiError('The recording file is missing. Please record the note again.', 'bad');
+    if (!ready || !file.exists) throw new AiError('The recording file is missing. Please record the note again.', 'bad');
     let res;
     try {
       res = await file.upload(BASE + '/speech-to-text', {
@@ -117,6 +119,8 @@ Rules:
 - due_in_days if they say when it will be paid ("next week" = 7, "tomorrow" = 1, "monday" = days until Monday), else null.
 - note: anything else useful in short English (e.g. "will pay on Friday", "paid by GPay"). Else null.
 - confidence: 0 to 1, how sure you are this entry is exactly right. Lower it if the name, amounts or items were unclear.
+- Notes may have spelling mistakes, missing spaces or speech-recognition slips (paod = paid, balnce = balance, rs200 = ₹200, Raj for Raju). Read through them to what was meant.
+- If CURRENT CUSTOMER is given and no other name is said, the entry is for that customer.
 - Never invent amounts that were not said or that can't be computed from the PRODUCTS prices.
 
 Reply with only a JSON object of this shape:
@@ -140,13 +144,13 @@ function parseJson(s: string): any {
   return JSON.parse(cleaned.slice(a, b + 1));
 }
 
-export async function extract(key: string, model: string, d: AppData, transcript: string): Promise<DraftEntry[]> {
+export async function extract(key: string, model: string, d: AppData, transcript: string, hint?: Customer): Promise<DraftEntry[]> {
   if (!key) throw new AiError('No Sarvam API key.', 'nokey');
   const body: any = {
     model: model || 'sarvam-105b',
     messages: [
       { role: 'system', content: SYSTEM },
-      { role: 'user', content: contextBlock(d) + '\n\nNOTE:\n' + transcript },
+      { role: 'user', content: contextBlock(d) + (hint ? `\n\nCURRENT CUSTOMER: ${hint.id} | ${hint.name}` : '') + '\n\nNOTE:\n' + transcript },
     ],
     temperature: 0.1,
     max_tokens: 2500,
@@ -158,15 +162,18 @@ export async function extract(key: string, model: string, d: AppData, transcript
   const parsed = parseJson(content);
   const entries: AiEntry[] = Array.isArray(parsed?.entries) ? parsed.entries : Array.isArray(parsed) ? parsed : [parsed];
   const ctx = { customers: d.customers, products: d.products };
-  return entries.map((e) => draftFromAi(e, ctx)).filter((e) => e.total || e.paid || e.items.length);
+  return entries
+    .map((e) => (hint && !e.customer_id && !e.customer_name ? { ...e, customer_id: hint.id, customer_name: hint.name } : e))
+    .map((e) => draftFromAi(e, ctx))
+    .filter((e) => e.total || e.paid || e.items.length);
 }
 
 /** Full pipeline for text: AI when possible, otherwise the offline parser. */
-export async function textToDraft(key: string, d: AppData, text: string, extra: Partial<Draft> = {}): Promise<Draft> {
+export async function textToDraft(key: string, d: AppData, text: string, extra: Partial<Draft> = {}, hint?: Customer): Promise<Draft> {
   let entries: DraftEntry[] = [];
   let engine: Draft['engine'] = 'ai';
   try {
-    entries = await extract(key, d.settings.llmModel, d, text);
+    entries = await extract(key, d.settings.llmModel, d, text, hint);
   } catch (e) {
     if (e instanceof AiError && (e.kind === 'auth' || e.kind === 'quota') && key) throw e;
     engine = 'offline';
@@ -176,6 +183,7 @@ export async function textToDraft(key: string, d: AppData, text: string, extra: 
     engine = 'offline';
     entries = offlineParse(text, { customers: d.customers, products: d.products });
   }
+  if (hint) entries = entries.map((e) => (e.customerId || (e.isNewCustomer && engine === 'ai') ? e : { ...e, customerId: hint.id, customerName: hint.name, isNewCustomer: false, warnings: e.warnings.filter((w) => w !== 'no_customer') }));
   return { id: newId(), at: Date.now(), transcript: text, source: 'text', entries, engine, ...extra };
 }
 

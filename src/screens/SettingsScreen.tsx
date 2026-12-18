@@ -74,6 +74,7 @@ export default function SettingsScreen() {
       <Row>{SPEECH.map((x) => <Chip key={x.v} label={x.v === 'unknown' ? t('auto_detect') : x.label} on={s.speechLang === x.v} onPress={() => setSettings({ speechLang: x.v })} />)}</Row>
       <P sub>Auto works for mixed speech. Picking your language is a little more accurate if you always speak the same one.</P>
       <Toggle label={t('speak_back')} value={s.speakBack} onChange={(v) => setSettings({ speakBack: v })} />
+      <Toggle label={t('save_auto')} hint={t('save_auto_hint')} value={s.autoSave} onChange={(v) => setSettings({ autoSave: v })} />
 
       <Card>
         <Text style={{ color: th.ink, fontWeight: '800', fontSize: 16 }}>{t('api_key')}</Text>

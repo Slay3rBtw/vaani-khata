@@ -70,3 +70,19 @@ test('balances', () => {
   assert.equal(st.closing, 250);
   assert.ok(daysOwed(d, raju.id) >= 11);
 });
+
+test('typos are forgiven', () => {
+  const [a] = offlineParse('Raju paod 200', ctx);
+  assert.equal(a.customerId, raju.id);
+  assert.equal(a.paid, 200);
+  assert.equal(a.kind, 'payment');
+  const [b] = offlineParse('Rajju took 2 kg rice, 300 balnce', ctx);
+  assert.equal(b.customerId, raju.id);
+  assert.equal(b.total, 300);
+  const [c] = offlineParse('fatma 500 rupess payed', ctx);
+  assert.equal(c.customerName, 'Fatima');
+  assert.equal(c.paid, 500);
+  const [d] = offlineParse('Suresh took one case of soda for 240', ctx);
+  assert.equal(d.paid, 0);
+  assert.equal(d.total, 240);
+});

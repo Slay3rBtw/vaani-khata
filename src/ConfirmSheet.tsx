@@ -1,8 +1,9 @@
 // The "check and save" step: shows what was heard and what the app understood, every field editable.
-import { useAudioPlayer } from 'expo-audio';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { PlayButton } from './audio';
+import { titleFor } from './i18n';
 import { balanceOf, Customer, delta, Draft, DraftEntry, Item, matchCustomer, reconcile, round2, rupees, TxnKind } from './logic';
 import { useStore } from './store';
 import { Btn, Card, Chip, Field, H2, P, Row, useTheme } from './ui';
@@ -12,12 +13,6 @@ const toNum = (s: string) => {
   const v = Number(s.replace(/[^\d.]/g, ''));
   return isFinite(v) ? v : 0;
 };
-
-function AudioPlay({ uri }: { uri: string }) {
-  const player = useAudioPlayer(uri);
-  const { t } = useStore();
-  return <Chip label={'▶ ' + t('play')} onPress={() => { player.seekTo(0); player.play(); }} />;
-}
 
 export function CustomerPicker({ visible, onClose, onPick, initial }: { visible: boolean; onClose: () => void; onPick: (c: Customer | null, newName?: string) => void; initial: string }) {
   const { data, t } = useStore();
@@ -59,12 +54,14 @@ export function CustomerPicker({ visible, onClose, onPick, initial }: { visible:
 }
 
 function EntryEditor({ e, onChange, onRemove, multi }: { e: DraftEntry; onChange: (e: DraftEntry) => void; onRemove: () => void; multi: boolean }) {
-  const { data, t } = useStore();
+  const { data, t, lang } = useStore();
   const th = useTheme();
   const [pick, setPick] = useState(false);
   const old = e.customerId ? balanceOf(data, e.customerId) : 0;
   const after = round2(old + delta(e));
-  const lowConf = e.confidence < 0.7 || e.warnings.length > 0;
+  const warns = e.warnings.filter((w) => w !== 'edit');
+  const lowConf = e.confidence < 0.7 || warns.length > 0 || (!e.customerName && e.kind !== 'cash');
+  const [open, setOpen] = useState(lowConf || e.warnings.includes('edit') || (!e.total && !e.paid));
   const setItem = (i: number, p: Partial<Item>) => {
     const items = e.items.map((x, j) => (j === i ? { ...x, ...p } : x));
     const sum = round2(items.reduce((s, x) => s + (x.amount || 0), 0));
@@ -77,7 +74,21 @@ function EntryEditor({ e, onChange, onRemove, multi }: { e: DraftEntry; onChange
   ];
   return (
     <Card style={{ borderWidth: lowConf ? 2 : 0, borderColor: th.saffron }}>
-      {lowConf ? <Text style={{ color: th.saffron, fontWeight: '700' }}>⚠ {e.warnings.includes('numbers_mismatch') || e.warnings.includes('items_total_mismatch') ? t('mismatch') : !e.customerName ? t('not_sure_customer') : t('confidence_low')}</Text> : null}
+      {lowConf ? <Text style={{ color: th.saffron, fontWeight: '700' }}>⚠ {warns.includes('numbers_mismatch') || warns.includes('items_total_mismatch') ? t('mismatch') : !e.customerName ? t('not_sure_customer') : t('confidence_low')}</Text> : null}
+      {/* Plain-language summary first; the fields are one tap away. */}
+      <Text style={{ color: th.ink, fontSize: 21, fontWeight: '800', lineHeight: 28 }}>{titleFor(lang, e.customerName || '?', e)}</Text>
+      {e.kind !== 'cash' && e.customerName ? (
+        <Text style={{ color: after > 0 ? th.owe : th.adv, fontSize: 18, fontWeight: '800' }}>
+          {after > 0 ? `${e.customerName} ${t('now_owes')} ${rupees(after)}` : after < 0 ? `${e.customerName}: ${rupees(-after)} ${t('advance_now')}` : `${e.customerName}: ${t('settled_now')}`}
+          {e.isNewCustomer ? `  · + ${t('new_customer')}` : ''}
+        </Text>
+      ) : null}
+      {e.note ? <P sub>📝 {e.note}</P> : null}
+      <Pressable onPress={() => setOpen(!open)} hitSlop={8}>
+        <Text style={{ color: th.accent, fontWeight: '700', fontSize: 15 }}>{open ? '▾' : '▸'} {t('change_details')}</Text>
+      </Pressable>
+      {open ? (
+      <View style={{ gap: 10 }}>
       <Pressable onPress={() => setPick(true)} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 52 }}>
         <View style={{ flex: 1 }}>
           <Text style={{ color: th.sub, fontSize: 13, fontWeight: '600' }}>{t('customer')}</Text>
@@ -106,7 +117,6 @@ function EntryEditor({ e, onChange, onRemove, multi }: { e: DraftEntry; onChange
         {e.kind !== 'payment' ? <Field label={t('total') + ' ₹'} value={numStr(e.total)} onChangeText={(s) => onChange({ ...e, total: toNum(s), paid: e.kind === 'cash' ? toNum(s) : e.paid })} keyboardType="decimal-pad" /> : null}
         <Field label={t('paid') + ' ₹'} value={numStr(e.paid)} onChangeText={(s) => onChange({ ...e, paid: toNum(s) })} keyboardType="decimal-pad" />
       </Row>
-      {e.note ? <P sub>📝 {e.note}</P> : null}
       {e.kind !== 'cash' ? (
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', backgroundColor: th.bg, borderRadius: 12, padding: 12 }}>
           <View>
@@ -120,7 +130,13 @@ function EntryEditor({ e, onChange, onRemove, multi }: { e: DraftEntry; onChange
           </View>
         </View>
       ) : null}
-      {multi ? <Btn title={t('delete')} kind="quiet" onPress={onRemove} /> : null}
+      </View>
+      ) : null}
+      {multi ? (
+        <Pressable onPress={onRemove} hitSlop={8}>
+          <Text style={{ color: th.sub, fontWeight: '600' }}>✕ {t('delete')}</Text>
+        </Pressable>
+      ) : null}
       <CustomerPicker
         visible={pick}
         initial={e.isNewCustomer ? e.customerName : ''}
@@ -175,9 +191,13 @@ export default function ConfirmSheet({ draft, onClose, onSaved }: { draft: Draft
           </Row>
           {draft.transcript ? (
             <Card style={{ backgroundColor: th.chip }}>
-              <Text style={{ color: th.sub, fontSize: 13, fontWeight: '600' }}>{draft.source === 'voice' ? '🎙 ' : '⌨ '}{draft.engine === 'offline' ? 'Offline reading' : 'Heard'}</Text>
-              <Text style={{ color: th.ink, fontSize: 18, lineHeight: 26 }}>“{draft.transcript}”</Text>
-              {draft.audioUri ? <Row><AudioPlay uri={draft.audioUri} /></Row> : null}
+              <Row style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
+                <PlayButton uri={draft.audioUri} size={44} />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={{ color: th.sub, fontSize: 13, fontWeight: '600' }}>{draft.source === 'voice' ? '🎙 ' : '⌨ '}{draft.engine === 'offline' ? 'Offline reading' : t('heard')}</Text>
+                  <Text style={{ color: th.ink, fontSize: 17, lineHeight: 24 }}>“{draft.transcript}”</Text>
+                </View>
+              </Row>
             </Card>
           ) : null}
           {entries.map((e, i) => (

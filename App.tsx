@@ -9,6 +9,7 @@ import HomeScreen from './src/screens/HomeScreen';
 import ReportsScreen from './src/screens/ReportsScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
 import { StoreProvider, useStore } from './src/store';
+import { AudioProvider } from './src/audio';
 import { Btn, Field, P, ToastHost, useTheme } from './src/ui';
 
 type Tab = 'home' | 'customers' | 'reports' | 'settings';
@@ -105,7 +106,9 @@ export default function App() {
     <SafeAreaProvider>
       <StoreProvider>
         <ToastHost>
-          <Shell />
+          <AudioProvider>
+            <Shell />
+          </AudioProvider>
         </ToastHost>
       </StoreProvider>
     </SafeAreaProvider>
