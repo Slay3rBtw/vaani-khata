@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import ConfirmSheet from '../ConfirmSheet';
 import MicButton from '../MicButton';
 import { useVoice } from '../useVoice';
@@ -8,9 +8,14 @@ import { LANGS } from '../i18n';
 import { balances, Customer, DAY, dayStart, daysOwed, Draft, fmtDate, itemsText, Lang, lastPayment, newId, rupees, statement, Txn, TxnKind } from '../logic';
 import { openWhatsApp, receiptText, reminderText, scheduleReminder, sharePdf, statementHtml, statementText } from '../share';
 import { useStore } from '../store';
-import { Btn, Card, Chip, Field, H1, H2, P, Row, useTheme, useToast } from '../ui';
+import { Avatar, Btn, Card, Chip, Field, H1, H2, Icon, IconBtn, P, Row, Segmented, useTheme, useToast } from '../ui';
 
 type Sort = 'all' | 'owing' | 'oldest' | 'biggest';
+
+function TextInputPlain(p: React.ComponentProps<typeof TextInput>) {
+  const th = useTheme();
+  return <TextInput placeholderTextColor={th.faint} {...p} style={{ flex: 1, fontSize: 16, color: th.ink, paddingVertical: 10 }} />;
+}
 
 function confirmDelete(msg: string, run: () => void) {
   if (Platform.OS === 'web') {
@@ -45,9 +50,12 @@ export default function CustomersScreen({ openId, setOpenId }: { openId: string 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
       <H1>{t('tab_customers')}</H1>
-      <P sub>{data.customers.length} · {t('to_collect')} <Text style={{ color: th.owe, fontWeight: '800' }}>{rupees(total)}</Text></P>
-      <Field label={t('search')} value={q} onChangeText={setQ} />
-      <Row>{(['owing', 'oldest', 'biggest', 'all'] as Sort[]).map((s) => <Chip key={s} label={t(s)} on={sort === s} onPress={() => setSort(s)} />)}</Row>
+      <P sub>{data.customers.length} · {t('to_collect')} <Text style={{ color: th.owe, fontWeight: '600' }}>{rupees(total)}</Text></P>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: th.card, borderRadius: 12, paddingHorizontal: 14, minHeight: 46 }}>
+        <Icon name="search" size={17} color={th.faint} />
+        <TextInputPlain value={q} onChangeText={setQ} placeholder={t('search')} />
+      </View>
+      <Segmented value={sort} options={(['owing', 'oldest', 'biggest', 'all'] as Sort[]).map((v) => ({ v, label: t(v) }))} onChange={setSort} />
       {adding ? (
         <Card>
           <Field label={t('name')} value={nName} onChangeText={setNName} autoFocus />
@@ -62,21 +70,19 @@ export default function CustomersScreen({ openId, setOpenId }: { openId: string 
           </Row>
         </Card>
       ) : (
-        <Btn title={'+ ' + t('add_customer')} kind="ghost" onPress={() => setAdding(true)} />
+        <Btn icon="user-plus" title={t('add_customer')} kind="quiet" onPress={() => setAdding(true)} style={{ alignSelf: 'flex-start' }} />
       )}
       {list.map((c) => {
         const b = bal.get(c.id) || 0;
         const days = b > 0 ? daysOwed(data, c.id) : 0;
         return (
-          <Pressable key={c.id} onPress={() => setOpenId(c.id)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: th.line }}>
-            <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: th.track, alignItems: 'center', justifyContent: 'center' }}>
-              <Text style={{ color: '#fff', fontWeight: '800', fontSize: 18 }}>{c.name.slice(0, 1).toUpperCase()}</Text>
-            </View>
+          <Pressable key={c.id} onPress={() => setOpenId(c.id)} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: th.line, opacity: pressed ? 0.6 : 1 })}>
+            <Avatar name={c.name} tone={b > 0 ? 'owe' : b < 0 ? 'adv' : 'plain'} />
             <View style={{ flex: 1 }}>
-              <Text style={{ color: th.ink, fontSize: 17, fontWeight: '700' }}>{c.name}</Text>
-              <Text style={{ color: days > 30 ? th.owe : th.sub }}>{b > 0 ? `${days} ${t('days')}` : b < 0 ? t('you_owe') : t('settled')}{c.phone ? ' · ' + c.phone : ''}</Text>
+              <Text style={{ color: th.ink, fontSize: 16, fontWeight: '600' }}>{c.name}</Text>
+              <Text style={{ color: days > 30 ? th.owe : th.sub, fontSize: 13, marginTop: 1 }}>{b > 0 ? `${days} ${t('days')}` : b < 0 ? t('you_owe') : t('settled')}{c.phone ? ' · ' + c.phone : ''}</Text>
             </View>
-            <Text style={{ fontSize: 18, fontWeight: '900', color: b > 0 ? th.owe : b < 0 ? th.adv : th.sub }}>{rupees(Math.abs(b))}</Text>
+            <Text style={{ fontSize: 16, fontWeight: '600', fontVariant: ['tabular-nums'], color: b > 0 ? th.owe : b < 0 ? th.adv : th.sub }}>{rupees(Math.abs(b))}</Text>
           </Pressable>
         );
       })}
@@ -107,7 +113,7 @@ function CustomerDetail({ c, onBack }: { c: Customer; onBack: () => void }) {
     try {
       await scheduleReminder(`${c.name}: ${rupees(bal)}`, `${t('send_reminder')} · ${data.settings.shopName || 'Vaani Khata'}`, at);
       update((d) => ({ ...d, customers: d.customers.map((x) => (x.id === c.id ? { ...x, remindAt: at } : x)) }), 'reminder');
-      toast({ text: `⏰ ${fmtDate(at, true)}`, tone: 'ok' });
+      toast({ text: `${t('remind_me')}: ${fmtDate(at, true)}`, tone: 'ok' });
     } catch (e: any) {
       toast({ text: e?.message || String(e), tone: 'warn' });
     }
@@ -121,45 +127,50 @@ function CustomerDetail({ c, onBack }: { c: Customer; onBack: () => void }) {
     <View style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 }}>
         <Row style={{ justifyContent: 'space-between' }}>
-          <Btn title={'‹ ' + t('tab_customers')} kind="quiet" onPress={onBack} />
-          <Btn title={t('edit')} kind="quiet" onPress={() => setEditing(!editing)} />
+          <Btn icon="chevron-left" title={t('tab_customers')} kind="ghost" onPress={onBack} />
+          <Row>
+            {c.phone ? <IconBtn icon="phone" label={t('call')} onPress={() => Linking.openURL('tel:' + c.phone)} /> : null}
+            <IconBtn icon={editing ? 'x' : 'edit-2'} label={t('edit')} onPress={() => setEditing(!editing)} />
+          </Row>
         </Row>
-        <Card style={{ backgroundColor: bal > 0 ? th.owe : th.adv, gap: 4 }}>
-          <Text style={{ color: '#fff', fontSize: 24, fontWeight: '900' }}>{c.name}</Text>
-          <Text style={{ color: '#fff', fontWeight: '700', opacity: 0.95 }}>{bal > 0 ? t('owes_you') : bal < 0 ? t('you_owe') : t('settled')}</Text>
-          <Text style={{ color: '#fff', fontSize: 40, fontWeight: '900' }}>{rupees(Math.abs(bal))}</Text>
-          <Text style={{ color: '#fff', opacity: 0.9 }}>
-            {[bal > 0 ? `${days} ${t('days')}` : '', lp ? `${t('got_payment')} ${fmtDate(lp.at)}` : '', c.creditLimit && bal > c.creditLimit ? `⚠ limit ${rupees(c.creditLimit)}` : '', c.remindAt && c.remindAt > Date.now() ? `⏰ ${fmtDate(c.remindAt)}` : ''].filter(Boolean).join(' · ')}
+        <View style={{ alignItems: 'center', gap: 6, paddingVertical: 8 }}>
+          <Avatar name={c.name} size={64} tone={bal > 0 ? 'owe' : bal < 0 ? 'adv' : 'plain'} />
+          <Text style={{ color: th.ink, fontSize: 22, fontWeight: '700', letterSpacing: -0.4 }}>{c.name}</Text>
+          {c.phone ? <Text style={{ color: th.sub, fontSize: 14 }}>{c.phone}</Text> : null}
+          <Text style={{ color: th.sub, fontSize: 14, marginTop: 8 }}>{bal > 0 ? t('owes_you') : bal < 0 ? t('you_owe') : t('settled')}</Text>
+          <Text style={{ color: bal > 0 ? th.owe : bal < 0 ? th.adv : th.ink, fontSize: 40, fontWeight: '700', letterSpacing: -1, fontVariant: ['tabular-nums'] }}>{rupees(Math.abs(bal))}</Text>
+          <Text style={{ color: th.sub, fontSize: 13, textAlign: 'center' }}>
+            {[bal > 0 ? `${days} ${t('days')}` : '', lp ? `${t('got_payment')} ${fmtDate(lp.at)}` : '', c.creditLimit && bal > c.creditLimit ? `Over limit ${rupees(c.creditLimit)}` : '', c.remindAt && c.remindAt > Date.now() ? `${t('remind_me')} ${fmtDate(c.remindAt)}` : ''].filter(Boolean).join('  ·  ')}
           </Text>
-        </Card>
+        </View>
 
         {/* Speak straight into this customer's khata: no need to say the name. */}
-        <Row style={{ flexWrap: 'nowrap', gap: 14 }}>
+        <Row style={{ flexWrap: 'nowrap', gap: 14, backgroundColor: th.card, borderRadius: 18, padding: 14 }}>
           <MicButton size={64} recording={voice.recording} working={voice.working} level={voice.level} onPress={voice.toggle} label={voice.recording ? t('listening') : t('tap_to_speak')} />
           <View style={{ flex: 1 }}>
-            <Text style={{ color: th.ink, fontSize: 17, fontWeight: '800' }}>{voice.working ? t('reading') : voice.recording ? `${t('listening')} ${voice.seconds}s` : t('tap_to_speak')}</Text>
-            <Text style={{ color: th.sub }}>“3 crate water, 200 paid”</Text>
+            <Text style={{ color: th.ink, fontSize: 16, fontWeight: '600' }}>{voice.working ? t('reading') : voice.recording ? `${t('listening')} ${voice.seconds}s` : t('tap_to_speak')}</Text>
+            <Text style={{ color: th.sub, fontSize: 13, marginTop: 2 }}>“3 crate water, 200 paid”</Text>
           </View>
         </Row>
         <Row style={{ flexWrap: 'nowrap' }}>
-          <Btn title={'📦 ' + t('gave_credit')} style={{ flex: 1 }} kind="danger" onPress={() => manual('credit')} />
-          <Btn title={'💰 ' + t('got_payment')} style={{ flex: 1 }} kind="track" onPress={() => manual('payment')} />
+          <Btn icon="arrow-up-right" title={t('gave_credit')} style={{ flex: 1 }} kind="danger" onPress={() => manual('credit')} />
+          <Btn icon="arrow-down-left" title={t('got_payment')} style={{ flex: 1 }} kind="track" onPress={() => manual('payment')} />
         </Row>
         {afterSave.card}
         <Row style={{ flexWrap: 'nowrap' }}>
-          {bal > 0 ? <Btn title={'💬 ' + t('send_reminder')} style={{ flex: 1 }} kind="ghost" onPress={() => openWhatsApp(c.phone, reminderText(data, c)).catch(errToast)} /> : null}
-          <Btn title={'📒 ' + t('share_statement')} style={{ flex: 1 }} kind="ghost" onPress={() => setShareOpen(!shareOpen)} />
-          {c.phone ? <Btn title="📞" kind="ghost" onPress={() => Linking.openURL('tel:' + c.phone)} /> : null}
+          {bal > 0 ? <Btn icon="bell" title={t('send_reminder')} style={{ flex: 1 }} kind="quiet" onPress={() => openWhatsApp(c.phone, reminderText(data, c)).catch(errToast)} /> : null}
+          <Btn icon="file-text" title={t('share_statement')} style={{ flex: 1 }} kind="quiet" onPress={() => setShareOpen(!shareOpen)} />
         </Row>
         {shareOpen ? (
           <Row>
-            <Chip label="💬 WhatsApp" onPress={() => openWhatsApp(c.phone, statementText(data, c)).catch(errToast)} />
-            <Chip label="📄 PDF + UPI QR" onPress={() => sharePdf(statementHtml(data, c), `${c.name}-statement.pdf`).catch(errToast)} />
+            <Chip icon="message-circle" label="WhatsApp" onPress={() => openWhatsApp(c.phone, statementText(data, c)).catch(errToast)} />
+            <Chip icon="file" label="PDF + UPI QR" onPress={() => sharePdf(statementHtml(data, c), `${c.name}-statement.pdf`).catch(errToast)} />
           </Row>
         ) : null}
         {bal > 0 ? (
           <Row>
-            <Text style={{ color: th.sub }}>⏰ {t('remind_me')}:</Text>
+            <Icon name="clock" size={15} color={th.sub} />
+            <Text style={{ color: th.sub }}>{t('remind_me')}</Text>
             {[1, 3, 7, 30].map((n) => <Chip key={n} label={`+${n}`} onPress={() => remind(n)} />)}
             <Text style={{ color: th.sub }}>{t('days')}</Text>
           </Row>
@@ -193,9 +204,9 @@ function CustomerDetail({ c, onBack }: { c: Customer; onBack: () => void }) {
               <View style={{ gap: 8, paddingVertical: 8 }}>
                 {txn.transcript ? <P sub>“{txn.transcript}”</P> : null}
                 <Row>
-                  <Btn title={'💬 ' + t('receipt')} kind="quiet" onPress={() => openWhatsApp(c.phone, receiptText(data, txn)).catch(errToast)} />
-                  <Btn title={t('edit')} kind="quiet" onPress={() => setDraft({ id: newId(), at: txn.at, transcript: txn.transcript || '', source: 'text', engine: 'offline', audioUri: txn.audioUri, entries: [{ customerId: c.id, customerName: c.name, isNewCustomer: false, kind: txn.kind, items: txn.items, total: txn.total, paid: txn.paid, note: txn.note, confidence: 1, warnings: ['edit'] }], replaces: txn.id } as Draft & { replaces: string })} />
-                  <Btn title={t('delete')} kind="quiet" onPress={() => { update((d) => ({ ...d, txns: d.txns.filter((x) => x.id !== txn.id) }), 'delete entry'); toast({ text: t('delete'), action: { label: t('undo'), run: () => undo() } }); }} />
+                   <Btn icon="message-circle" title={t('receipt')} kind="quiet" onPress={() => openWhatsApp(c.phone, receiptText(data, txn)).catch(errToast)} />
+                  <Btn icon="edit-2" title={t('edit')} kind="quiet" onPress={() => setDraft({ id: newId(), at: txn.at, transcript: txn.transcript || '', source: 'text', engine: 'offline', audioUri: txn.audioUri, entries: [{ customerId: c.id, customerName: c.name, isNewCustomer: false, kind: txn.kind, items: txn.items, total: txn.total, paid: txn.paid, note: txn.note, confidence: 1, warnings: ['edit'] }], replaces: txn.id } as Draft & { replaces: string })} />
+                  <Btn icon="trash-2" title={t('delete')} kind="quiet" onPress={() => { update((d) => ({ ...d, txns: d.txns.filter((x) => x.id !== txn.id) }), 'delete entry'); toast({ text: t('delete'), action: { label: t('undo'), run: () => undo() } }); }} />
                 </Row>
               </View>
             ) : null}
@@ -210,7 +221,7 @@ function CustomerDetail({ c, onBack }: { c: Customer; onBack: () => void }) {
           const rep = (draft as any)?.replaces as string | undefined;
           if (rep) update((d) => ({ ...d, txns: d.txns.filter((x) => x.id !== rep) }), 'edit entry');
           setDraft(null);
-          if (rep) toast({ text: '✓ ' + t('saved'), tone: 'ok', action: { label: t('undo'), run: () => { undo(); undo(); } } });
+          if (rep) toast({ text: t('saved'), tone: 'ok', action: { label: t('undo'), run: () => { undo(); undo(); } } });
           else afterSave.onSaved(ids);
         }}
       />

@@ -1,140 +1,195 @@
-// Shop mode: the phone sits on the counter with the app open and listens hands-free.
-// A simple voice-activity detector on the mic level cuts speech into clips. Each clip goes through
-// speech-to-text; the AI keeps only real khata talk and everything else (and its audio) is thrown away.
-import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
+// Shop mode: the phone sits on the counter and listens hands-free, without spending Sarvam credits on
+// ordinary talk. The phone's own free speech recognizer (Android / iOS) listens one sentence at a time
+// and saves each sentence's audio. Only when it hears the keyword (default "khata", any language) is that
+// sentence sent to Sarvam for the accurate reading. Everything else is deleted on the phone.
+//
+// Needs the installed app (Android APK or an iPhone build); Expo Go doesn't include the recognizer.
 import { File } from 'expo-file-system';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
-import { persistAudio } from './audio';
-import { Draft, newId, VoiceNote } from './logic';
+import { Draft, hasTrigger, newId, normName, VoiceNote } from './logic';
 import { useStore } from './store';
 
-const PRESET = { ...RecordingPresets.HIGH_QUALITY, sampleRate: 16000, numberOfChannels: 1, bitRate: 48000, isMeteringEnabled: true };
-const TICK_MS = 100;
-const END_SILENCE_MS = 1300; // a pause this long ends a clip
-const MIN_SPEECH_MS = 700; // shorter bursts (a cough, a door) are ignored
-const MAX_CLIP_MS = 27000; // Sarvam REST limit is 30 s
-const IDLE_RESTART_MS = 30000; // throw away silent audio regularly so files stay small
+import { isTalking, SR, srAvailable, watchTalk } from './sr';
+
+export const shopModeAvailable = srAvailable;
+
+const ARM_MS = 20000; // after a bare "khata", the next sentence within 20 s counts too
 
 export interface ShopModeState {
   on: boolean;
   hearing: boolean;
   level: number;
-  heardClips: number;
-  found: number;
+  heardClips: number; // sentences the phone heard
+  sent: number; // sentences sent to Sarvam (keyword found)
+  found: number; // khata entries found
+  lastHeard?: string;
+  armed: boolean;
   error?: string;
 }
 
+const deleteFile = (uri?: string) => {
+  if (!uri || Platform.OS === 'web') return;
+  try { new File(uri).delete(); } catch {}
+};
+
 export function useShopMode(onDraft: (d: Draft) => void) {
   const { data, apiKey, addNote, processNote } = useStore();
-  const recorder = useAudioRecorder(PRESET);
-  const [st, setSt] = useState<ShopModeState>({ on: false, hearing: false, level: 0, heardClips: 0, found: 0 });
+  const [st, setSt] = useState<ShopModeState>({ on: false, hearing: false, level: 0, heardClips: 0, sent: 0, found: 0, armed: false });
   const onRef = useRef(false);
-  const loop = useRef<ReturnType<typeof setInterval> | null>(null);
-  const v = useRef({ started: 0, speechStart: 0, lastVoice: 0, speechMs: 0, floor: -50 });
-  const busy = useRef(false);
-  const draftCb = useRef(onDraft);
-  draftCb.current = onDraft;
+  const cur = useRef<{ texts: string[]; uri?: string; startedAt: number }>({ texts: [], startedAt: 0 });
+  const armedAt = useRef(0);
+  const subs = useRef<{ remove: () => void }[]>([]);
+  const unwatch = useRef<(() => void) | null>(null);
+  const ctx = useRef({ data, apiKey, onDraft });
+  ctx.current = { data, apiKey, onDraft };
 
-  const begin = useCallback(async () => {
-    await recorder.prepareToRecordAsync();
-    recorder.record();
-    v.current = { ...v.current, started: Date.now(), speechStart: 0, lastVoice: 0, speechMs: 0 };
-  }, [recorder]);
+  const keyword = () => ctx.current.data.settings.triggerWord || 'khata';
+  const locale = () => {
+    const l = ctx.current.data.settings.speechLang;
+    return l && l !== 'unknown' ? l : 'en-IN';
+  };
 
-  /** Stop the current recording; keep it as a clip if it had enough speech, then start listening again. */
-  const cut = useCallback(
-    async (keep: boolean) => {
-      if (busy.current) return;
-      busy.current = true;
-      const durationMs = Date.now() - v.current.started;
-      try {
-        await recorder.stop();
-        const raw = recorder.uri;
-        if (onRef.current) await begin();
-        if (!raw) return;
-        if (!keep) {
-          if (Platform.OS !== 'web') try { new File(raw).delete(); } catch {}
-          return;
-        }
-        const uri = await persistAudio(raw);
-        const note: VoiceNote = { id: newId(), uri, at: Date.now() - durationMs, durationMs, speechLang: data.settings.speechLang, status: 'pending', handsFree: true };
-        addNote(note);
-        setSt((s) => ({ ...s, heardClips: s.heardClips + 1 }));
-        if (!apiKey) return;
-        processNote(note)
-          .then((d) => {
-            if (d) {
-              setSt((s) => ({ ...s, found: s.found + d.entries.length }));
-              draftCb.current(d);
-            }
-          })
-          .catch(() => {});
-      } catch (e: any) {
-        setSt((s) => ({ ...s, error: e?.message || String(e) }));
-      } finally {
-        busy.current = false;
-      }
-    },
-    [recorder, begin, addNote, apiKey, processNote, data.settings.speechLang]
-  );
-
-  const tick = useCallback(() => {
-    if (busy.current || !onRef.current) return;
-    const now = Date.now();
-    const status = recorder.getStatus();
-    const db = status.metering ?? -160;
-    const s = v.current;
-    // Track the background noise level slowly; speech is ~12 dB above it.
-    if (db < s.floor + 6) s.floor = s.floor * 0.97 + db * 0.03;
-    const threshold = Math.max(-48, Math.min(-22, s.floor + 12));
-    const voiced = db > threshold;
-    if (voiced) {
-      if (!s.speechStart) s.speechStart = now;
-      s.lastVoice = now;
-      s.speechMs += TICK_MS;
+  const listen = useCallback(() => {
+    if (!onRef.current || !SR) return;
+    cur.current = { texts: [], startedAt: Date.now() };
+    try {
+      SR.start({
+        lang: locale(),
+        interimResults: false,
+        continuous: false,
+        maxAlternatives: 5,
+        contextualStrings: [keyword()],
+        // Persisting the audio also stops Android's start/stop beep.
+        recordingOptions: { persist: true },
+        volumeChangeEventOptions: { enabled: true, intervalMillis: 150 },
+        androidIntentOptions: { EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: 1500, EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: 1500 },
+        iosTaskHint: 'dictation',
+      });
+    } catch (e: any) {
+      setSt((s) => ({ ...s, error: e?.message || String(e) }));
     }
-    setSt((x) => ({ ...x, hearing: voiced || (s.lastVoice > 0 && now - s.lastVoice < END_SILENCE_MS), level: Math.max(0, Math.min(1, (db + 60) / 60)) }));
-    const elapsed = now - s.started;
-    if (s.speechStart && now - s.lastVoice > END_SILENCE_MS) cut(s.speechMs >= MIN_SPEECH_MS);
-    else if (elapsed > MAX_CLIP_MS) cut(s.speechMs >= MIN_SPEECH_MS);
-    else if (!s.speechStart && elapsed > IDLE_RESTART_MS) cut(false);
-  }, [recorder, cut]);
-  const tickRef = useRef(tick);
-  tickRef.current = tick;
-
-  const start = useCallback(async () => {
-    const p = await requestRecordingPermissionsAsync();
-    if (!p.granted) {
-      setSt((s) => ({ ...s, error: 'Allow the microphone for Vaani Khata in your phone settings.' }));
-      return;
-    }
-    await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
-    activateKeepAwakeAsync('shop-mode').catch(() => {});
-    onRef.current = true;
-    setSt({ on: true, hearing: false, level: 0, heardClips: 0, found: 0 });
-    await begin();
-    loop.current = setInterval(() => tickRef.current(), TICK_MS);
-  }, [begin]);
-
-  const stop = useCallback(async () => {
-    onRef.current = false;
-    if (loop.current) clearInterval(loop.current);
-    loop.current = null;
-    deactivateKeepAwake('shop-mode').catch(() => {});
-    const hadSpeech = v.current.speechMs >= MIN_SPEECH_MS;
-    setSt((s) => ({ ...s, on: false, hearing: false }));
-    // Whatever was being said when the shopkeeper switched off still counts.
-    if (recorder.getStatus().isRecording) await cut(hadSpeech);
-    await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
-  }, [recorder, cut]);
-
-  useEffect(() => () => {
-    onRef.current = false;
-    if (loop.current) clearInterval(loop.current);
-    deactivateKeepAwake('shop-mode').catch(() => {});
   }, []);
 
-  return { ...st, start, stop };
+  /** One sentence finished: send it to Sarvam only if it has the keyword (or follows a bare keyword). */
+  const finishSentence = useCallback(() => {
+    const { texts, uri, startedAt } = cur.current;
+    const said = texts[0] || '';
+    if (!said.trim()) return deleteFile(uri);
+    const kw = keyword();
+    const hit = texts.some((t) => hasTrigger(t, kw));
+    const armed = Date.now() - armedAt.current < ARM_MS;
+    setSt((s) => ({ ...s, heardClips: s.heardClips + 1, lastHeard: said }));
+    if (!hit && !armed) return deleteFile(uri);
+    // A bare keyword ("khata") arms the next sentence.
+    const words = normName(said).split(' ').filter(Boolean);
+    if (hit && words.length <= 2) {
+      armedAt.current = Date.now();
+      setSt((s) => ({ ...s, armed: true }));
+      return deleteFile(uri);
+    }
+    armedAt.current = 0;
+    setSt((s) => ({ ...s, armed: false }));
+    if (!uri) return;
+    const { data: d, apiKey: key } = ctx.current;
+    const note: VoiceNote = { id: newId(), uri, at: startedAt, durationMs: Date.now() - startedAt, speechLang: d.settings.speechLang, status: 'pending', handsFree: true, keywordOk: true };
+    addNote(note);
+    setSt((s) => ({ ...s, sent: s.sent + 1 }));
+    if (!key) return;
+    processNote(note)
+      .then((draft) => {
+        if (draft) {
+          setSt((s) => ({ ...s, found: s.found + draft.entries.length }));
+          ctx.current.onDraft(draft);
+        }
+      })
+      .catch(() => {});
+  }, [addNote, processNote]);
+
+  const start = useCallback(async () => {
+    if (!shopModeAvailable()) {
+      setSt((s) => ({ ...s, error: 'Shop mode needs the installed app. Expo Go does not include the phone speech recognizer.' }));
+      return;
+    }
+    const p = await SR.requestPermissionsAsync();
+    if (!p.granted) {
+      setSt((s) => ({ ...s, error: 'Allow the microphone and speech recognition for Vaani Khata in your phone settings.' }));
+      return;
+    }
+    subs.current.forEach((s) => s.remove());
+    subs.current = [
+      SR.addListener('result', (e: any) => {
+        if (isTalking()) return;
+        if (e.isFinal) cur.current.texts = (e.results || []).map((r: any) => r.transcript || '');
+      }),
+      SR.addListener('audioend', (e: any) => {
+        if (isTalking()) return deleteFile(e?.uri);
+        if (e?.uri) cur.current.uri = e.uri;
+      }),
+      SR.addListener('speechstart', () => !isTalking() && setSt((s) => ({ ...s, hearing: true }))),
+      SR.addListener('volumechange', (e: any) => {
+        if (isTalking()) return;
+        const v = Math.max(0, Math.min(1, ((e?.value ?? -2) + 2) / 12));
+        setSt((s) => (Math.abs(s.level - v) > 0.05 ? { ...s, level: v, hearing: v > 0.25 || s.hearing } : s));
+      }),
+      SR.addListener('error', (e: any) => {
+        if (isTalking()) return;
+        // "no-speech" and "speech-timeout" just mean silence; keep listening.
+        if (e?.error && !['no-speech', 'speech-timeout', 'aborted', 'nomatch'].includes(e.error)) {
+          setSt((s) => ({ ...s, error: e.message || e.error }));
+          if (['not-allowed', 'service-not-allowed', 'language-not-supported'].includes(e.error)) onRef.current = false;
+        }
+      }),
+      SR.addListener('end', () => {
+        if (isTalking()) {
+          deleteFile(cur.current.uri);
+          cur.current = { texts: [], startedAt: Date.now() };
+          return; // talk-back has the mic; resume() restarts listening afterwards
+        }
+        setSt((s) => ({ ...s, hearing: false, level: 0 }));
+        finishSentence();
+        if (onRef.current) setTimeout(listen, 120);
+        else setSt((s) => ({ ...s, on: false }));
+      }),
+    ];
+    unwatch.current?.();
+    unwatch.current = watchTalk({
+      pause: () => {
+        if (!onRef.current) return;
+        try { SR.abort(); } catch {}
+        setSt((s) => ({ ...s, hearing: false, level: 0 }));
+      },
+      resume: () => {
+        if (onRef.current) listen();
+      },
+    });
+    activateKeepAwakeAsync('shop-mode').catch(() => {});
+    onRef.current = true;
+    armedAt.current = 0;
+    setSt({ on: true, hearing: false, level: 0, heardClips: 0, sent: 0, found: 0, armed: false });
+    listen();
+  }, [listen, finishSentence]);
+
+  const stop = useCallback(() => {
+    onRef.current = false;
+    unwatch.current?.();
+    unwatch.current = null;
+    deactivateKeepAwake('shop-mode').catch(() => {});
+    try { SR?.stop(); } catch {}
+    setSt((s) => ({ ...s, on: false, hearing: false, armed: false }));
+  }, []);
+
+  useEffect(
+    () => () => {
+      onRef.current = false;
+      try { SR?.abort(); } catch {}
+      subs.current.forEach((s) => s.remove());
+      unwatch.current?.();
+      deactivateKeepAwake('shop-mode').catch(() => {});
+    },
+    []
+  );
+
+  return { ...st, start, stop, available: shopModeAvailable() };
 }

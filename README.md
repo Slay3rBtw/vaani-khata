@@ -36,15 +36,22 @@ updates Raju's running balance, reads it back aloud, and offers a WhatsApp recei
 ## Features
 
 - Big one-tap mic, live listening level, read-back in the shop's language (device text-to-speech).
-- Every entry gets a plain title in your language (“Raju took 3 crate water · paid ₹200”) and a ▶ button
+- Every entry gets a plain title in your language (“Raju took 3 crate water · paid ₹200”) and a play button
   to replay the original voice note, on the Home list, in each customer's khata and on waiting notes.
 - Speak straight into a customer's khata from their page: no need to say the name.
 - Forgives slips: “paod 200”, “300 balnce”, “500 rupess” and misheard names still work.
 - Optional: save entries the app is sure about without asking (Settings), with Undo.
-- **Shop mode (hands-free):** leave the phone on the counter with the app open. It listens, cuts speech into
-  clips by voice level, and the AI keeps only khata talk (credit, payments, cash sales) in “To check”.
-  Ordinary conversation is thrown away, audio included. An optional start word (e.g. “khata”) in Settings
-  makes it stricter and saves Sarvam credits. It works while the app is open on screen, not in the background.
+- **Talk-back:** after a voice note the app reads the entry aloud, asks for anything missing (who it was
+  for, the bill total, the customer's WhatsApp number) and saves when you say “yes” / “haan” / “houdu”…
+  Say “no” and tell it what to change. In the installed app answers are heard by the phone's own free
+  recognizer; in Expo Go each answer is a few seconds of Sarvam speech-to-text.
+- **Customer's WhatsApp number from speech:** say “Manoj, number 98450 12345, took 2 kg rice…” (digits,
+  digit words, “double five”, +91 all work). It is saved on the customer and receipts open in WhatsApp
+  addressed to them; you tap Send (WhatsApp doesn't allow apps to send silently).
+- **Shop mode (hands-free, keyword):** leave the phone on the counter with the app open. The phone's own
+  free speech recognizer listens for your keyword (default “khata”, change it in Settings). Only a sentence
+  that has the keyword, or the sentence right after you say the keyword alone, is sent to Sarvam. Everything
+  else is deleted on the phone and costs nothing. Needs the installed app (APK / iPhone build), not Expo Go.
 - “Type instead” for noisy places.
 - Customers with running balance, days owed, last payment, credit limit warning, other names (aliases).
 - Every entry: goods given, payment received or cash sale, items with qty/unit/amount, notes, the original
@@ -106,6 +113,8 @@ Everything in this app works inside Expo Go, including voice.
 | `src/ai.ts` | Sarvam speech-to-text and entry extraction (prompt lives here) |
 | `src/store.tsx` | Saved data, undo, the offline voice-note queue, secure key storage |
 | `src/ConfirmSheet.tsx` | The “check and save” screen |
+| `src/useTalkBack.ts` | Spoken check: read-back, questions for missing details, spoken yes/no |
+| `src/useShopMode.ts`, `src/sr.ts` | Keyword-gated hands-free listening with the phone's own recognizer |
 | `src/share.ts` | WhatsApp messages, PDF statement with UPI QR, CSV, reminders |
 | `src/i18n.ts` | App text and WhatsApp messages in 6 languages |
 | `src/screens/*` | Home (mic), Customers, Reports, Settings |

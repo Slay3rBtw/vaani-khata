@@ -4,7 +4,7 @@ import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-au
 import { Directory, File, Paths } from 'expo-file-system';
 import React, { createContext, useCallback, useContext, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
-import { useTheme } from './ui';
+import { Icon, useTheme } from './ui';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -99,8 +99,8 @@ export function PlayButton({ uri, size = 40, label }: { uri?: string; size?: num
       onPress={() => (on ? stop() : play(uri))}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
     >
-      <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: on ? th.saffron : th.track, alignItems: 'center', justifyContent: 'center' }}>
-        <Text style={{ color: '#fff', fontSize: size * 0.42, fontWeight: '900', marginLeft: on ? 0 : 2 }}>{on ? '■' : '▶'}</Text>
+      <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: on ? th.track : th.brandSoft, alignItems: 'center', justifyContent: 'center' }}>
+        <Icon name={on ? 'pause' : 'play'} size={size * 0.42} color={on ? th.trackInk : th.track} style={{ marginLeft: on ? 0 : 2 }} />
       </View>
       {label ? <Text style={{ color: th.ink, fontWeight: '700', fontSize: 15 }}>{label}</Text> : null}
     </Pressable>

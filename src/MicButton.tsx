@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
-import { ActivityIndicator, Animated, Pressable, Text, View } from 'react-native';
-import { useTheme } from './ui';
+import { ActivityIndicator, Animated, Pressable, View } from 'react-native';
+import { Icon, useTheme } from './ui';
 
 export default function MicButton({ recording, working, level, onPress, size = 168, label }: { recording: boolean; working: boolean; level: number; onPress: () => void; size?: number; label: string }) {
   const th = useTheme();
@@ -15,10 +15,10 @@ export default function MicButton({ recording, working, level, onPress, size = 1
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{ width: outer, height: outer, alignItems: 'center', justifyContent: 'center' }}>
       {recording ? (
-        <Animated.View style={{ position: 'absolute', width: outer, height: outer, borderRadius: outer / 2, backgroundColor: th.saffron, opacity: 0.25, transform: [{ scale: Animated.add(0.85, Animated.multiply(pulse, 0.1 + level * 0.2)) }] }} />
+        <Animated.View style={{ position: 'absolute', width: outer, height: outer, borderRadius: outer / 2, backgroundColor: th.track, opacity: 0.15, transform: [{ scale: Animated.add(0.85, Animated.multiply(pulse, 0.1 + level * 0.2)) }] }} />
       ) : null}
-      <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: recording ? th.saffron : th.track, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 6 }}>
-        {working ? <ActivityIndicator color="#fff" size="large" /> : <Text style={{ fontSize: size * 0.38, color: '#fff' }}>{recording ? '■' : '🎙'}</Text>}
+      <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: recording ? th.owe : th.track, alignItems: 'center', justifyContent: 'center', shadowColor: recording ? th.owe : th.track, shadowOpacity: 0.35, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 8 }}>
+        {working ? <ActivityIndicator color="#fff" size="large" /> : <Icon name={recording ? 'square' : 'mic'} size={size * 0.34} color="#fff" />}
       </View>
     </Pressable>
   );

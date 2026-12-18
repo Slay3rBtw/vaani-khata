@@ -14,7 +14,7 @@ type Dict = Record<string, string>;
 // UI words. English is the fallback for anything missing.
 const en: Dict = {
   shop_mode: 'Shop mode · hands-free', shop_mode_hint: 'Put the phone on the counter with this screen open. It listens and keeps only khata talk for you to check. Other talk is deleted.', shop_listening: 'Listening for khata…', shop_hearing: 'Hearing speech…', stop: 'Stop', heard_n: 'heard', found_n: 'entries found', trigger_word: 'Start word (optional)', trigger_hint: 'Only keep notes that start with this word, for example “khata”. Saves credits and avoids mistakes.', start_with: 'Start each note with',
-  voice_note: 'Voice note', now_owes: 'now owes', change_details: 'Change details', save_auto: 'Save clear entries without asking', save_auto_hint: 'Entries the app is sure about are saved straight away. You can still undo.', speak_for: 'Speak for', heard: 'Heard', tap_play: 'Tap ▶ to hear the note again', advance_now: 'advance now', settled_now: 'all settled now',
+  voice_note: 'Voice note', talk_back: 'Talk it through', talk_back_hint: 'After a voice note the app reads it back, asks for anything missing and saves when you say “yes”.', ask_phone_set: 'Ask for the customer’s WhatsApp number', ask_phone_hint: 'Only when the number isn’t saved yet. Say “skip” to stop asking for that customer.', talk_listening: 'Listening for your answer…', talk_speaking: 'Speaking…', talk_thinking: 'Updating…', talk_start: 'Talk it through', say_yes: 'Say “yes” to save, or tell me what to change', wa_number: 'WhatsApp number', wa_receipt_to: 'Receipt can go to', new_number: 'new number', no_number: 'No number. Say “number 98450 12345” in the note to add one.', offline_reading: 'Read offline', typed: 'Typed', walk_in: 'Walk-in', add_entry: 'Add another customer', now_owes: 'now owes', change_details: 'Change details', save_auto: 'Save clear entries without asking', save_auto_hint: 'Entries the app is sure about are saved straight away. You can still undo.', speak_for: 'Speak for', heard: 'Heard', tap_play: 'Tap ▶ to hear the note again', advance_now: 'advance now', settled_now: 'all settled now',
   tab_home: 'Home', tab_customers: 'Customers', tab_reports: 'Reports', tab_settings: 'Settings',
   tap_to_speak: 'Tap and speak', listening: 'Listening… tap to finish', reading: 'Reading your note…',
   speak_hint: 'Say who, what, how much paid and how much is left. Example: “Raju anna took 3 crates of water, paid 200, 150 balance”.',
@@ -236,4 +236,49 @@ export function entryTitle(lang: Lang, e: { name: string; kind: string; items: s
 
 export function titleFor(lang: Lang, name: string, x: { kind: string; items: Item[]; total: number; paid: number }): string {
   return entryTitle(lang, { name, kind: x.kind, items: itemsShort(x.items), total: rupees(x.total), paid: rupees(x.paid), hasPaid: x.paid > 0 });
+}
+
+// ---------------------------------------------------------------- talk-back lines (spoken aloud)
+type TalkKey = 'ask_customer' | 'ask_total' | 'ask_paid' | 'ask_phone' | 'ask_save' | 'ask_change' | 'not_understood' | 'saved' | 'ok_screen';
+const TALK: Record<Lang, Record<TalkKey, (n: string) => string> & { rupees: string }> = {
+  en: {
+    ask_customer: () => 'Who is this for?', ask_total: (n) => `What is the total bill for ${n}?`, ask_paid: (n) => `How much did ${n} pay?`,
+    ask_phone: (n) => `What is ${n}'s WhatsApp number? Say skip to leave it.`, ask_save: () => 'Shall I save?', ask_change: () => 'What should I change?',
+    not_understood: () => "Sorry, I didn't get that.", saved: () => 'Saved.', ok_screen: () => 'Okay. You can change it on the screen.', rupees: 'rupees',
+  },
+  hi: {
+    ask_customer: () => 'यह किसके खाते में है?', ask_total: (n) => `${n} का कुल बिल कितना है?`, ask_paid: (n) => `${n} ने कितने दिए?`,
+    ask_phone: (n) => `${n} का व्हाट्सऐप नंबर क्या है? नहीं है तो छोड़ो बोलिए।`, ask_save: () => 'सेव करूँ?', ask_change: () => 'क्या बदलना है?',
+    not_understood: () => 'माफ़ कीजिए, समझ नहीं आया।', saved: () => 'सेव हो गया।', ok_screen: () => 'ठीक है, स्क्रीन पर बदल लीजिए।', rupees: 'रुपये',
+  },
+  kn: {
+    ask_customer: () => 'ಇದು ಯಾರ ಖಾತೆಗೆ?', ask_total: (n) => `${n} ಅವರ ಒಟ್ಟು ಬಿಲ್ ಎಷ್ಟು?`, ask_paid: (n) => `${n} ಎಷ್ಟು ಕೊಟ್ಟರು?`,
+    ask_phone: (n) => `${n} ಅವರ ವಾಟ್ಸಾಪ್ ನಂಬರ್ ಏನು? ಬೇಡ ಅಂದ್ರೆ ಬಿಡಿ ಅನ್ನಿ.`, ask_save: () => 'ಸೇವ್ ಮಾಡ್ಲಾ?', ask_change: () => 'ಏನು ಬದಲಾಯಿಸಬೇಕು?',
+    not_understood: () => 'ಕ್ಷಮಿಸಿ, ಅರ್ಥ ಆಗಲಿಲ್ಲ.', saved: () => 'ಸೇವ್ ಆಯ್ತು.', ok_screen: () => 'ಸರಿ, ಸ್ಕ್ರೀನ್ ಮೇಲೆ ಬದಲಾಯಿಸಿ.', rupees: 'ರೂಪಾಯಿ',
+  },
+  ml: {
+    ask_customer: () => 'ഇത് ആരുടെ കണക്കിൽ?', ask_total: (n) => `${n}-ന്റെ ആകെ ബിൽ എത്ര?`, ask_paid: (n) => `${n} എത്ര തന്നു?`,
+    ask_phone: (n) => `${n}-ന്റെ വാട്സ്ആപ്പ് നമ്പർ എന്താണ്? വേണ്ടെങ്കിൽ വേണ്ട എന്ന് പറയൂ.`, ask_save: () => 'സേവ് ചെയ്യട്ടെ?', ask_change: () => 'എന്താണ് മാറ്റേണ്ടത്?',
+    not_understood: () => 'ക്ഷമിക്കണം, മനസ്സിലായില്ല.', saved: () => 'സേവ് ചെയ്തു.', ok_screen: () => 'ശരി, സ്ക്രീനിൽ മാറ്റാം.', rupees: 'രൂപ',
+  },
+  ta: {
+    ask_customer: () => 'இது யார் கணக்கு?', ask_total: (n) => `${n} மொத்த பில் எவ்வளவு?`, ask_paid: (n) => `${n} எவ்வளவு கொடுத்தார்?`,
+    ask_phone: (n) => `${n} வாட்ஸ்அப் நம்பர் என்ன? வேண்டாம் என்றால் வேண்டாம் சொல்லுங்கள்.`, ask_save: () => 'சேவ் பண்ணட்டுமா?', ask_change: () => 'என்ன மாற்றணும்?',
+    not_understood: () => 'மன்னிக்கவும், புரியவில்லை.', saved: () => 'சேவ் ஆச்சு.', ok_screen: () => 'சரி, திரையில் மாற்றுங்கள்.', rupees: 'ரூபாய்',
+  },
+  te: {
+    ask_customer: () => 'ఇది ఎవరి ఖాతా?', ask_total: (n) => `${n} మొత్తం బిల్లు ఎంత?`, ask_paid: (n) => `${n} ఎంత ఇచ్చారు?`,
+    ask_phone: (n) => `${n} వాట్సాప్ నంబర్ ఏమిటి? వద్దంటే వద్దు అనండి.`, ask_save: () => 'సేవ్ చేయనా?', ask_change: () => 'ఏం మార్చాలి?',
+    not_understood: () => 'క్షమించండి, అర్థం కాలేదు.', saved: () => 'సేవ్ అయింది.', ok_screen: () => 'సరే, స్క్రీన్ మీద మార్చండి.', rupees: 'రూపాయలు',
+  },
+};
+
+export function talk(lang: Lang, key: TalkKey, name = ''): string {
+  return (TALK[lang] || TALK.en)[key](name);
+}
+
+/** "₹1,200" -> "1200 rupees" so the phone's voice reads amounts naturally. */
+export function sayAmounts(lang: Lang, s: string): string {
+  const w = (TALK[lang] || TALK.en).rupees;
+  return s.replace(/-?₹\s?([\d,]+(?:\.\d+)?)/g, (_, n) => `${n.replace(/,/g, '')} ${w}`).replace(/\s·\s/g, ', ');
 }

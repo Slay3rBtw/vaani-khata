@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { balances, DAY, dayStart, daysOwed, rupees, summary } from '../logic';
 import { balancesCsv, ledgerCsv, openWhatsApp, reminderText, shareTextFile } from '../share';
 import { useStore } from '../store';
-import { Btn, Card, Chip, H1, H2, P, Row, useTheme, useToast } from '../ui';
+import { Avatar, Btn, Card, H1, H2, IconBtn, P, Row, Segmented, useTheme, useToast } from '../ui';
 
 type Range = 'today' | 'week' | 'month';
 
@@ -56,26 +56,22 @@ export default function ReportsScreen({ openCustomer }: { openCustomer: (id: str
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 }}>
       <H1>{t('tab_reports')}</H1>
-      <Row>
-        <Chip label={t('today')} on={range === 'today'} onPress={() => setRange('today')} />
-        <Chip label={t('week')} on={range === 'week'} onPress={() => setRange('week')} />
-        <Chip label={t('month')} on={range === 'month'} onPress={() => setRange('month')} />
+      <Segmented value={range} options={[{ v: 'today' as Range, label: t('today') }, { v: 'week' as Range, label: t('week') }, { v: 'month' as Range, label: t('month') }]} onChange={setRange} />
+      <Row style={{ flexWrap: 'nowrap' }}>
+        <Card style={{ flex: 1, backgroundColor: th.card, borderWidth: 0, gap: 4 }}><P sub style={{ fontSize: 13 }}>{t('sales')}</P><Text style={{ color: th.ink, fontSize: 22, fontWeight: '700', letterSpacing: -0.5, fontVariant: ['tabular-nums'] }}>{rupees(s.sales)}</Text></Card>
+        <Card style={{ flex: 1, backgroundColor: th.card, borderWidth: 0, gap: 4 }}><P sub style={{ fontSize: 13 }}>{t('collected')}</P><Text style={{ color: th.adv, fontSize: 22, fontWeight: '700', letterSpacing: -0.5, fontVariant: ['tabular-nums'] }}>{rupees(s.collected)}</Text></Card>
       </Row>
       <Row style={{ flexWrap: 'nowrap' }}>
-        <Card style={{ flex: 1 }}><P sub>{t('sales')}</P><Text style={{ color: th.ink, fontSize: 22, fontWeight: '900' }}>{rupees(s.sales)}</Text></Card>
-        <Card style={{ flex: 1 }}><P sub>{t('collected')}</P><Text style={{ color: th.adv, fontSize: 22, fontWeight: '900' }}>{rupees(s.collected)}</Text></Card>
-      </Row>
-      <Row style={{ flexWrap: 'nowrap' }}>
-        <Card style={{ flex: 1 }}><P sub>{t('credit_given')}</P><Text style={{ color: th.owe, fontSize: 22, fontWeight: '900' }}>{rupees(s.creditGiven)}</Text></Card>
-        <Card style={{ flex: 1 }}><P sub>{t('cash_sale')}</P><Text style={{ color: th.ink, fontSize: 22, fontWeight: '900' }}>{rupees(s.cashSales)}</Text></Card>
+        <Card style={{ flex: 1, backgroundColor: th.card, borderWidth: 0, gap: 4 }}><P sub style={{ fontSize: 13 }}>{t('credit_given')}</P><Text style={{ color: th.owe, fontSize: 22, fontWeight: '700', letterSpacing: -0.5, fontVariant: ['tabular-nums'] }}>{rupees(s.creditGiven)}</Text></Card>
+        <Card style={{ flex: 1, backgroundColor: th.card, borderWidth: 0, gap: 4 }}><P sub style={{ fontSize: 13 }}>{t('cash_sale')}</P><Text style={{ color: th.ink, fontSize: 22, fontWeight: '700', letterSpacing: -0.5, fontVariant: ['tabular-nums'] }}>{rupees(s.cashSales)}</Text></Card>
       </Row>
 
       <Card>
         <Row style={{ justifyContent: 'space-between' }}>
-          <Text style={{ color: th.ink, fontWeight: '700' }}>7 {t('days')}</Text>
+          <Text style={{ color: th.ink, fontWeight: '600' }}>7 {t('days')}</Text>
           <Row>
             <View style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: th.track }} /><Text style={{ color: th.sub, fontSize: 12 }}>{t('sales')}</Text>
-            <View style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: th.saffron }} /><Text style={{ color: th.sub, fontSize: 12 }}>{t('collected')}</Text>
+            <View style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: th.faint }} /><Text style={{ color: th.sub, fontSize: 12 }}>{t('collected')}</Text>
           </Row>
         </Row>
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', height: 120, gap: 6 }}>
@@ -83,7 +79,7 @@ export default function ReportsScreen({ openCustomer }: { openCustomer: (id: str
             <View key={i} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
               <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 2, height: 100 }}>
                 <View style={{ width: 10, height: Math.max(2, (d.sales / max) * 100), backgroundColor: th.track, borderRadius: 3 }} />
-                <View style={{ width: 10, height: Math.max(2, (d.collected / max) * 100), backgroundColor: th.saffron, borderRadius: 3 }} />
+                <View style={{ width: 10, height: Math.max(2, (d.collected / max) * 100), backgroundColor: th.faint, borderRadius: 3 }} />
               </View>
               <Text style={{ color: th.sub, fontSize: 11 }}>{d.label}</Text>
             </View>
@@ -93,13 +89,14 @@ export default function ReportsScreen({ openCustomer }: { openCustomer: (id: str
 
       <H2>{t('due_list')} ({due.length})</H2>
       {due.slice(0, 30).map(({ c, bal, days }) => (
-        <Pressable key={c.id} onPress={() => openCustomer(c.id)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: th.line }}>
+        <Pressable key={c.id} onPress={() => openCustomer(c.id)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: th.line }}>
+          <Avatar name={c.name} tone="owe" size={38} />
           <View style={{ flex: 1 }}>
-            <Text style={{ color: th.ink, fontSize: 16, fontWeight: '700' }}>{c.name}</Text>
-            <Text style={{ color: days > 30 ? th.owe : th.sub }}>{days} {t('days')}</Text>
+            <Text style={{ color: th.ink, fontSize: 16, fontWeight: '600' }}>{c.name}</Text>
+            <Text style={{ color: days > 30 ? th.owe : th.sub, fontSize: 13 }}>{days} {t('days')}</Text>
           </View>
-          <Text style={{ color: th.owe, fontWeight: '900', fontSize: 16 }}>{rupees(bal)}</Text>
-          <Btn title="💬" kind="quiet" onPress={() => openWhatsApp(c.phone, reminderText(data, c))} />
+          <Text style={{ color: th.owe, fontWeight: '600', fontSize: 16, fontVariant: ['tabular-nums'] }}>{rupees(bal)}</Text>
+          <IconBtn icon="bell" size={38} label={t('send_reminder')} onPress={() => openWhatsApp(c.phone, reminderText(data, c)).catch(err)} />
         </Pressable>
       ))}
 
@@ -110,7 +107,7 @@ export default function ReportsScreen({ openCustomer }: { openCustomer: (id: str
             <Row key={name} style={{ justifyContent: 'space-between', paddingVertical: 6 }}>
               <Text style={{ color: th.ink, fontSize: 15, flex: 1 }}>{name}</Text>
               <Text style={{ color: th.sub }}>{v.qty ? `${Math.round(v.qty * 100) / 100} ${v.unit || ''}` : ''}</Text>
-              <Text style={{ color: th.ink, fontWeight: '700', width: 90, textAlign: 'right' }}>{v.amount ? rupees(v.amount) : ''}</Text>
+              <Text style={{ color: th.ink, fontWeight: '600', width: 90, textAlign: 'right' }}>{v.amount ? rupees(v.amount) : ''}</Text>
             </Row>
           ))}
         </>
@@ -118,8 +115,8 @@ export default function ReportsScreen({ openCustomer }: { openCustomer: (id: str
 
       <H2>{t('export_csv')}</H2>
       <Row>
-        <Btn title="Khata CSV" kind="ghost" onPress={() => shareTextFile('khata.csv', ledgerCsv(data), 'text/csv').catch(err)} />
-        <Btn title={t('balance') + ' CSV'} kind="ghost" onPress={() => shareTextFile('balances.csv', balancesCsv(data), 'text/csv').catch(err)} />
+        <Btn icon="download" title="Khata CSV" kind="quiet" onPress={() => shareTextFile('khata.csv', ledgerCsv(data), 'text/csv').catch(err)} />
+        <Btn icon="download" title={t('balance') + ' CSV'} kind="quiet" onPress={() => shareTextFile('balances.csv', balancesCsv(data), 'text/csv').catch(err)} />
       </Row>
       <P sub>Opens in Excel or Google Sheets.</P>
     </ScrollView>

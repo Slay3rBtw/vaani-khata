@@ -3,12 +3,12 @@ import { File } from 'expo-file-system';
 import React, { useState } from 'react';
 import { Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { testKey } from '../ai';
-import { testGeminiKey } from '../gate';
 import { LANGS } from '../i18n';
 import { AppData, demoData, emptyData, newId, Product, SpeechLang } from '../logic';
 import { shareTextFile } from '../share';
 import { useStore } from '../store';
-import { Btn, Card, Chip, Field, H1, H2, P, Row, Toggle, useTheme, useToast } from '../ui';
+import { Btn, Card, Chip, Field, H1, H2, Icon, ListItem, P, Row, Toggle, useTheme, useToast } from '../ui';
+import { shopModeAvailable } from '../useShopMode';
 
 const SPEECH: { v: SpeechLang; label: string }[] = [
   { v: 'unknown', label: 'Auto' },
@@ -25,15 +25,25 @@ const SPEECH: { v: SpeechLang; label: string }[] = [
   { v: 'od-IN', label: 'ଓଡ଼ିଆ' },
 ];
 
+function Group({ title, children }: { title: string; children: React.ReactNode }) {
+  const th = useTheme();
+  return (
+    <View style={{ gap: 8 }}>
+      <H2>{title}</H2>
+      <View style={{ backgroundColor: th.raised, borderRadius: 18, borderWidth: 1, borderColor: th.line, paddingHorizontal: 16, paddingVertical: 8, gap: 4 }}>{children}</View>
+    </View>
+  );
+}
+
 export default function SettingsScreen() {
-  const { data, t, setSettings, apiKey, setApiKey, geminiKey, setGeminiKey, update, replaceAll } = useStore();
-  const [gkey, setGkey] = useState(geminiKey);
+  const { data, t, setSettings, apiKey, setApiKey, update, replaceAll } = useStore();
   const th = useTheme();
   const toast = useToast();
   const s = data.settings;
   const [key, setKey] = useState(apiKey);
   const [testing, setTesting] = useState(false);
   const [p, setP] = useState({ name: '', aliases: '', unit: '', price: '' });
+  const [addingProduct, setAddingProduct] = useState(false);
 
   const saveKey = async () => {
     await setApiKey(key);
@@ -41,7 +51,7 @@ export default function SettingsScreen() {
     setTesting(true);
     try {
       await testKey(key.trim());
-      toast({ text: '✓ Sarvam key works', tone: 'ok' });
+      toast({ text: 'Sarvam key works', tone: 'ok' });
     } catch (e: any) {
       toast({ text: e?.message || String(e), tone: 'warn' });
     } finally {
@@ -57,97 +67,120 @@ export default function SettingsScreen() {
       const d = JSON.parse(txt) as AppData;
       if (d.version !== 1 || !Array.isArray(d.txns)) throw new Error('This is not a Vaani Khata backup.');
       replaceAll({ ...emptyData(), ...d, notes: [] });
-      toast({ text: `✓ ${d.customers.length} customers, ${d.txns.length} entries`, tone: 'ok' });
+      toast({ text: `${d.customers.length} customers, ${d.txns.length} entries restored`, tone: 'ok' });
     } catch (e: any) {
       toast({ text: e?.message || String(e), tone: 'warn' });
     }
   };
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
+    <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, gap: 8, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
       <H1>{t('tab_settings')}</H1>
 
-      <H2>{t('app_language')}</H2>
-      <Row>{LANGS.map((l) => <Chip key={l.id} label={l.label} on={s.uiLang === l.id} onPress={() => setSettings({ uiLang: l.id })} />)}</Row>
-      <H2>{t('message_language')}</H2>
-      <Row>{LANGS.map((l) => <Chip key={l.id} label={l.label} on={s.msgLang === l.id} onPress={() => setSettings({ msgLang: l.id })} />)}</Row>
+      <Group title={t('speech_language')}>
+        <Row style={{ paddingVertical: 8 }}>{SPEECH.map((x) => <Chip key={x.v} label={x.v === 'unknown' ? t('auto_detect') : x.label} on={s.speechLang === x.v} onPress={() => setSettings({ speechLang: x.v })} />)}</Row>
+        <P sub style={{ fontSize: 13, paddingBottom: 6 }}>Auto works for mixed speech. Picking your language is a little more accurate if you always speak the same one.</P>
+        <Toggle label={t('talk_back')} hint={t('talk_back_hint')} value={s.talkBack !== false} onChange={(v) => setSettings({ talkBack: v })} />
+        {s.talkBack !== false ? <Toggle label={t('ask_phone_set')} hint={t('ask_phone_hint')} value={s.askPhone !== false} onChange={(v) => setSettings({ askPhone: v })} /> : null}
+        <Toggle label={t('speak_back')} value={s.speakBack} onChange={(v) => setSettings({ speakBack: v })} />
+        <Toggle label={t('save_auto')} hint={t('save_auto_hint')} value={s.autoSave} onChange={(v) => setSettings({ autoSave: v })} />
+      </Group>
 
-      <H2>🎙 {t('speech_language')}</H2>
-      <Row>{SPEECH.map((x) => <Chip key={x.v} label={x.v === 'unknown' ? t('auto_detect') : x.label} on={s.speechLang === x.v} onPress={() => setSettings({ speechLang: x.v })} />)}</Row>
-      <P sub>Auto works for mixed speech. Picking your language is a little more accurate if you always speak the same one.</P>
-      <Toggle label={t('speak_back')} value={s.speakBack} onChange={(v) => setSettings({ speakBack: v })} />
-      <Field label={'👂 ' + t('shop_mode') + ': ' + t('trigger_word')} value={s.triggerWord} onChangeText={(v) => setSettings({ triggerWord: v.trim() })} placeholder="khata" autoCapitalize="none" />
-      <P sub>{t('trigger_hint')}</P>
-      <Toggle label={t('save_auto')} hint={t('save_auto_hint')} value={s.autoSave} onChange={(v) => setSettings({ autoSave: v })} />
+      <Group title={t('shop_mode')}>
+        <View style={{ paddingVertical: 8, gap: 10 }}>
+          <P sub style={{ fontSize: 13 }}>
+            The phone listens for free and only sends a sentence to Sarvam when it hears your keyword. Say the keyword, then the entry: “khata, Raju 200 kotru”.
+          </P>
+          <Field label="Keyword" value={s.triggerWord} onChangeText={(v) => setSettings({ triggerWord: v.trim() })} placeholder="khata" autoCapitalize="none" autoCorrect={false} />
+          <P sub style={{ fontSize: 13 }}>Pick a short word you don't say often to customers, like khata, lekha, hisaab or your shop's name. It works in any language.</P>
+          {!shopModeAvailable() ? (
+            <Row style={{ flexWrap: 'nowrap', gap: 8, alignItems: 'flex-start' }}>
+              <Icon name="info" size={16} color={th.saffron} style={{ marginTop: 2 }} />
+              <Text style={{ color: th.saffron, fontSize: 13, flex: 1 }}>Shop mode needs the installed app (Android APK or iPhone build). It isn't available in Expo Go or the browser.</Text>
+            </Row>
+          ) : null}
+        </View>
+      </Group>
 
-      <Card>
-        <Text style={{ color: th.ink, fontWeight: '800', fontSize: 16 }}>{t('api_key')}</Text>
-        <P sub>Voice notes are read by Sarvam AI, built for Indian languages. Make a free account, open API keys, and paste the key here. It is stored securely on this phone only.</P>
-        <Pressable onPress={() => Linking.openURL('https://dashboard.sarvam.ai')}><Text style={{ color: th.accent, fontWeight: '700' }}>dashboard.sarvam.ai ↗</Text></Pressable>
-        <Field label="API key" value={key} onChangeText={setKey} autoCapitalize="none" autoCorrect={false} secureTextEntry={!!apiKey && key === apiKey} placeholder="sk_..." />
-        <Row>
-          <Btn title={testing ? '…' : apiKey ? t('save') + ' & test' : t('save')} onPress={saveKey} disabled={testing} />
-          {apiKey ? <Text style={{ color: th.adv, fontWeight: '700' }}>● connected</Text> : <Text style={{ color: th.saffron, fontWeight: '700' }}>● not set</Text>}
-        </Row>
-      </Card>
+      <Group title="Sarvam AI">
+        <View style={{ paddingVertical: 8, gap: 10 }}>
+          <P sub style={{ fontSize: 13 }}>Voice notes are read by Sarvam AI, built for Indian languages. The key is stored securely on this phone only.</P>
+          <Field label="API key" value={key} onChangeText={setKey} autoCapitalize="none" autoCorrect={false} secureTextEntry={!!apiKey && key === apiKey} placeholder="sk_..." />
+          <Row style={{ justifyContent: 'space-between' }}>
+            <Pressable onPress={() => Linking.openURL('https://dashboard.sarvam.ai')}>
+              <Row style={{ gap: 4 }}>
+                <Text style={{ color: th.accent, fontWeight: '600' }}>Get a key</Text>
+                <Icon name="external-link" size={14} color={th.accent} />
+              </Row>
+            </Pressable>
+            <Row style={{ gap: 10 }}>
+              <Row style={{ gap: 6 }}>
+                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: apiKey ? th.adv : th.faint }} />
+                <Text style={{ color: th.sub, fontSize: 13 }}>{apiKey ? 'Connected' : 'Not set'}</Text>
+              </Row>
+              <Btn title={testing ? 'Testing…' : t('save')} onPress={saveKey} disabled={testing} />
+            </Row>
+          </Row>
+        </View>
+      </Group>
 
-      <Card>
-        <Text style={{ color: th.ink, fontWeight: '800', fontSize: 16 }}>👂 {t('shop_mode')}: free filter (optional)</Text>
-        <P sub>In Shop mode, a free Gemini check listens to each clip first and throws away ordinary talk, so Sarvam credits are only used for real khata notes. Get a free key at Google AI Studio (sign in with your Google account, then “Create API key”). Your Gemini or ChatGPT subscription is not needed and does not include this.</P>
-        <P sub>Note: on Google's free tier, Google may use the clips to improve its products. Leave this empty if you don't want that.</P>
-        <Pressable onPress={() => Linking.openURL('https://aistudio.google.com/apikey')}><Text style={{ color: th.accent, fontWeight: '700' }}>aistudio.google.com/apikey ↗</Text></Pressable>
-        <Field label="Gemini API key" value={gkey} onChangeText={setGkey} autoCapitalize="none" autoCorrect={false} secureTextEntry={!!geminiKey && gkey === geminiKey} placeholder="AIza..." />
-        <Row>
-          <Btn title={t('save') + (gkey.trim() ? ' & test' : '')} onPress={async () => {
-            await setGeminiKey(gkey);
-            if (!gkey.trim()) return;
-            try { await testGeminiKey(gkey.trim()); toast({ text: '✓ Gemini key works', tone: 'ok' }); } catch (e: any) { toast({ text: e?.message || String(e), tone: 'warn' }); }
-          }} />
-          {geminiKey ? <Text style={{ color: th.adv, fontWeight: '700' }}>● on</Text> : <Text style={{ color: th.sub, fontWeight: '700' }}>● off</Text>}
-        </Row>
-      </Card>
+      <Group title={t('shop')}>
+        <View style={{ paddingVertical: 8, gap: 10 }}>
+          <Field label={t('shop_name')} value={s.shopName} onChangeText={(v) => setSettings({ shopName: v })} />
+          <Field label={t('phone')} value={s.shopPhone} onChangeText={(v) => setSettings({ shopPhone: v })} keyboardType="phone-pad" />
+          <Field label={t('upi_id')} value={s.upiId} onChangeText={(v) => setSettings({ upiId: v.trim() })} autoCapitalize="none" placeholder="shopname@okaxis" />
+        </View>
+      </Group>
 
-      <H2>{t('shop')}</H2>
-      <Field label={t('shop_name')} value={s.shopName} onChangeText={(v) => setSettings({ shopName: v })} />
-      <Field label={t('phone')} value={s.shopPhone} onChangeText={(v) => setSettings({ shopPhone: v })} keyboardType="phone-pad" />
-      <Field label={t('upi_id')} value={s.upiId} onChangeText={(v) => setSettings({ upiId: v.trim() })} autoCapitalize="none" placeholder="shopname@okaxis" />
+      <Group title={t('app_language')}>
+        <Row style={{ paddingVertical: 8 }}>{LANGS.map((l) => <Chip key={l.id} label={l.label} on={s.uiLang === l.id} onPress={() => setSettings({ uiLang: l.id })} />)}</Row>
+      </Group>
+      <Group title={t('message_language')}>
+        <Row style={{ paddingVertical: 8 }}>{LANGS.map((l) => <Chip key={l.id} label={l.label} on={s.msgLang === l.id} onPress={() => setSettings({ msgLang: l.id })} />)}</Row>
+      </Group>
 
-      <H2>{t('products')}</H2>
-      <P sub>Add what you sell with the usual price. Then “3 crates water” fills in the amount, and the names you add help the voice reading.</P>
-      {data.products.map((x) => (
-        <Row key={x.id} style={{ justifyContent: 'space-between', paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: th.line, flexWrap: 'nowrap' }}>
-          <View style={{ flex: 1 }}>
-            <Text style={{ color: th.ink, fontWeight: '700' }}>{x.name}</Text>
-            {x.aliases.length ? <Text style={{ color: th.sub, fontSize: 13 }}>{x.aliases.join(', ')}</Text> : null}
+      <Group title={t('products')}>
+        {data.products.map((x) => (
+          <ListItem
+            key={x.id}
+            title={x.name}
+            detail={[x.price != null ? `₹${x.price}${x.unit ? ' / ' + x.unit : ''}` : '', x.aliases.join(', ')].filter(Boolean).join(' · ')}
+            right={
+              <Pressable onPress={() => update((d) => ({ ...d, products: d.products.filter((y) => y.id !== x.id) }), 'delete product')} hitSlop={10}>
+                <Icon name="x" size={18} color={th.faint} />
+              </Pressable>
+            }
+          />
+        ))}
+        {addingProduct ? (
+          <View style={{ gap: 10, paddingVertical: 8 }}>
+            <Field label={t('name')} value={p.name} onChangeText={(v) => setP({ ...p, name: v })} placeholder="Water crate" autoFocus />
+            <Field label="Other names (any language)" value={p.aliases} onChangeText={(v) => setP({ ...p, aliases: v })} placeholder="neeru, paani, vellam" />
+            <Row style={{ flexWrap: 'nowrap' }}>
+              <Field label="Unit" value={p.unit} onChangeText={(v) => setP({ ...p, unit: v })} placeholder="crate" />
+              <Field label="Price ₹" value={p.price} onChangeText={(v) => setP({ ...p, price: v })} keyboardType="decimal-pad" />
+            </Row>
+            <Row>
+              <Btn title={t('add')} disabled={!p.name.trim()} onPress={() => {
+                const prod: Product = { id: newId(), name: p.name.trim(), aliases: p.aliases.split(',').map((x) => x.trim()).filter(Boolean), unit: p.unit.trim() || undefined, price: p.price ? Number(p.price) : undefined };
+                update((d) => ({ ...d, products: [...d.products, prod] }), 'add product');
+                setP({ name: '', aliases: '', unit: '', price: '' });
+                setAddingProduct(false);
+              }} />
+              <Btn title={t('cancel')} kind="ghost" onPress={() => setAddingProduct(false)} />
+            </Row>
           </View>
-          <Text style={{ color: th.ink }}>{x.price != null ? `₹${x.price}${x.unit ? '/' + x.unit : ''}` : ''}</Text>
-          <Pressable onPress={() => update((d) => ({ ...d, products: d.products.filter((y) => y.id !== x.id) }), 'delete product')} hitSlop={10}><Text style={{ color: th.sub, fontSize: 20, paddingLeft: 10 }}>×</Text></Pressable>
-        </Row>
-      ))}
-      <Card>
-        <Field label={t('name')} value={p.name} onChangeText={(v) => setP({ ...p, name: v })} placeholder="Water crate" />
-        <Field label="Other names (any language)" value={p.aliases} onChangeText={(v) => setP({ ...p, aliases: v })} placeholder="neeru, paani, vellam" />
-        <Row style={{ flexWrap: 'nowrap' }}>
-          <Field label="Unit" value={p.unit} onChangeText={(v) => setP({ ...p, unit: v })} placeholder="crate" />
-          <Field label="Price ₹" value={p.price} onChangeText={(v) => setP({ ...p, price: v })} keyboardType="decimal-pad" />
-        </Row>
-        <Btn title={'+ ' + t('add')} disabled={!p.name.trim()} onPress={() => {
-          const prod: Product = { id: newId(), name: p.name.trim(), aliases: p.aliases.split(',').map((x) => x.trim()).filter(Boolean), unit: p.unit.trim() || undefined, price: p.price ? Number(p.price) : undefined };
-          update((d) => ({ ...d, products: [...d.products, prod] }), 'add product');
-          setP({ name: '', aliases: '', unit: '', price: '' });
-        }} />
-      </Card>
+        ) : (
+          <ListItem icon="plus" title={t('add')} detail="Usual prices fill in amounts, and the names help the voice reading." onPress={() => setAddingProduct(true)} />
+        )}
+      </Group>
 
-      <H2>{t('backup')}</H2>
-      <P sub>Everything is saved on this phone and works without internet. Keep a backup file in WhatsApp or Google Drive in case the phone is lost.</P>
-      <Row>
-        <Btn title={'⬇ ' + t('backup')} kind="ghost" onPress={() => shareTextFile(`vaani-khata-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ ...data, notes: [] }), 'application/json').catch((e) => toast({ text: String(e?.message || e), tone: 'warn' }))} />
-        <Btn title={'⬆ ' + t('restore')} kind="ghost" onPress={restore} />
-      </Row>
-      <Row>
-        <Btn title={t('demo')} kind="quiet" onPress={() => replaceAll(demoData({ ...data }))} />
-      </Row>
-      <P sub style={{ marginTop: 12 }}>Vaani Khata 1.0 · Speech: Sarvam Saaras v4 · Understanding: {s.llmModel}</P>
+      <Group title={t('backup')}>
+        <ListItem icon="download" title={t('backup')} detail="Save a copy to WhatsApp or Google Drive" onPress={() => shareTextFile(`vaani-khata-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ ...data, notes: [] }), 'application/json').catch((e) => toast({ text: String(e?.message || e), tone: 'warn' }))} />
+        <ListItem icon="upload" title={t('restore')} onPress={restore} />
+        <ListItem icon="shopping-bag" title={t('demo')} onPress={() => replaceAll(demoData({ ...data }))} />
+      </Group>
+      <P sub style={{ marginTop: 16, fontSize: 12, textAlign: 'center' }}>Vaani Khata 1.1 · Speech: Sarvam Saaras v4 · Understanding: {s.llmModel}</P>
     </ScrollView>
   );
 }

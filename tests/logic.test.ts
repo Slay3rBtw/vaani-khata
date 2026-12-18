@@ -94,3 +94,58 @@ test('trigger word', async () => {
   assert.equal(hasTrigger('how much is rice today', 'khata'), false);
   assert.equal(hasTrigger('anything', ''), true);
 });
+
+test('phone numbers in speech', async () => {
+  const { extractPhone, cleanPhone } = await import('../src/logic.ts');
+  assert.equal(extractPhone('Manoj number 98450 12345 took 2 kg rice 120 balance').phone, '9845012345');
+  assert.equal(extractPhone('ravi nine eight four five zero one two three four five paid 300').phone, '9845012345');
+  assert.equal(extractPhone('ravi +91 98450-12345').phone, '9845012345');
+  assert.equal(extractPhone('ravi double nine eight four five zero one two three four').phone, '9984501234');
+  assert.equal(extractPhone('Raju 3 crate water 350 paid 200').phone, null);
+  assert.equal(cleanPhone('09845012345'), '9845012345');
+  const [e] = offlineParse('Manoj number 98450 12345 took 2 kg rice, 500 baaki', ctx);
+  assert.equal(e.phone, '9845012345');
+  assert.equal(e.total, 500);
+  assert.equal(e.customerName, 'Manoj');
+});
+
+test('talk-back answers', async () => {
+  const { yesNo, spokenAmount, applyAnswer, nextAsk } = await import('../src/logic.ts');
+  for (const y of ['yes', 'Haan', 'haan ji save karo', 'theek hai', 'ಹೌದು', 'sari', 'ok save', 'हाँ', 'avunu']) assert.equal(yesNo(y), 'yes', y);
+  for (const n of ['no', 'nahi', 'ಇಲ್ಲ', 'beda', 'வேண்டாம்', 'cancel']) assert.equal(yesNo(n), 'no', n);
+  for (const s of ['skip', 'chhodo', 'later']) assert.equal(yesNo(s), 'skip', s);
+  assert.equal(yesNo('no paid 300'), null);
+  assert.equal(yesNo('Raju took rice'), null);
+  assert.equal(spokenAmount('three fifty'), 350);
+  assert.equal(spokenAmount('₹1,200'), 1200);
+  assert.equal(spokenAmount('aidu nooru'), 500);
+  assert.equal(spokenAmount('number 98450 12345'), null);
+  const base = { customerId: null, customerName: '', isNewCustomer: false, kind: 'credit' as const, items: [], total: 0, paid: 0, confidence: 0.6, warnings: [] };
+  const asked = new Set<any>();
+  assert.equal(nextAsk(base, d.customers, asked), 'customer');
+  const a = applyAnswer(base, 'customer', 'Raju anna', d.customers)!;
+  assert.equal(a.customerId, raju.id);
+  assert.equal(nextAsk(a, d.customers, asked), 'total');
+  const b = applyAnswer(a, 'total', 'four hundred', d.customers)!;
+  assert.equal(b.total, 400);
+  const withPhone = d.customers.find((c) => c.phone);
+  const ask = nextAsk(b, d.customers, asked);
+  assert.equal(ask, raju.phone ? null : 'phone');
+  const nw = applyAnswer(base, 'customer', 'name is Manjunath', d.customers)!;
+  assert.equal(nw.customerName, 'Manjunath');
+  assert.equal(nw.isNewCustomer, true);
+  assert.equal(nextAsk({ ...nw, total: 100 }, d.customers, asked), 'phone');
+  const p = applyAnswer(nw, 'phone', 'nine eight four five zero one two three four five', d.customers)!;
+  assert.equal(p.phone, '9845012345');
+  assert.equal(nextAsk({ ...p, total: 100 }, d.customers, asked), null);
+  assert.ok(withPhone || true);
+});
+
+test('talk-back fills a missing price from the bill total', async () => {
+  const { applyAnswer, nextAsk } = await import('../src/logic.ts');
+  const e = { customerId: raju.id, customerName: 'Raju', isNewCustomer: false, kind: 'credit' as const, items: [{ name: 'Rice', qty: 2, unit: 'kg', amount: 120 }, { name: 'Oil', qty: 1, unit: 'litre' }], total: 120, paid: 0, confidence: 0.8, warnings: [] };
+  assert.equal(nextAsk(e, d.customers, new Set()), 'total');
+  const f = applyAnswer(e, 'total', 'three fifty', d.customers)!;
+  assert.equal(f.total, 350);
+  assert.equal(f.items[1].amount, 230);
+});

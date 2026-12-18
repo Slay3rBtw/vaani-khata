@@ -16,6 +16,8 @@ export interface Customer {
   creditLimit?: number;
   /** Next reminder (ms). */
   remindAt?: number;
+  /** The shopkeeper said to skip this customer's number, so talk-back stops asking for it. */
+  noPhone?: boolean;
   createdAt: number;
 }
 
@@ -68,6 +70,8 @@ export interface VoiceNote {
   error?: string;
   /** Captured by Shop mode: may be ordinary chatter, so it is dropped unless it is clearly a khata entry. */
   handsFree?: boolean;
+  /** The phone already heard the keyword in this clip, so Sarvam's text needn't repeat it. */
+  keywordOk?: boolean;
 }
 
 /** What the AI (or the offline parser) thinks one entry is, before the shopkeeper confirms it. */
@@ -81,6 +85,10 @@ export interface DraftEntry {
   paid: number;
   note?: string;
   dueAt?: number;
+  /** Customer's mobile number if it was spoken (10 digits). Saved on the customer for WhatsApp receipts. */
+  phone?: string;
+  /** The shopkeeper said to skip the number for this customer (talk-back). */
+  noPhone?: boolean;
   confidence: number; // 0..1
   warnings: string[];
 }
@@ -109,6 +117,10 @@ export interface Settings {
   autoSave: boolean; // save high-confidence entries without asking
   /** Shop mode: only keep clips that start with this word (empty = keep any khata talk). */
   triggerWord: string;
+  /** Talk-back: read the entry aloud, ask for anything missing, and save on a spoken "yes". */
+  talkBack: boolean;
+  /** Talk-back also asks for a customer's WhatsApp number when it isn't known. */
+  askPhone: boolean;
   onboarded: boolean;
 }
 
@@ -133,7 +145,9 @@ export const defaultSettings: Settings = {
   llmModel: 'sarvam-105b',
   speakBack: true,
   autoSave: false,
-  triggerWord: '',
+  triggerWord: 'khata',
+  talkBack: true,
+  askPhone: true,
   onboarded: false,
 };
 
@@ -513,6 +527,34 @@ function tokenize(text: string): Tok[] {
   return out;
 }
 
+const DIGIT_WORDS: Record<string, string> = { zero: '0', oh: '0', o: '0', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9' };
+
+/** A valid Indian mobile number as 10 digits, or null. */
+export function cleanPhone(p?: string | null): string | null {
+  if (!p) return null;
+  let d = normalizeDigits(String(p)).replace(/\D/g, '');
+  if (d.length === 12 && d.startsWith('91')) d = d.slice(2);
+  if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
+  return /^[6-9]\d{9}$/.test(d) ? d : null;
+}
+
+/** Find a spoken mobile number ("98450 12345", "nine eight four…", "double five") and take it out of the text. */
+export function extractPhone(text: string): { phone: string | null; rest: string } {
+  // Spell out digit words so "nine eight four five..." becomes digits.
+  let t = normalizeDigits(text).replace(/\b(double|triple)\s+(\w+)/gi, (m, k, w) => {
+    const d = DIGIT_WORDS[w.toLowerCase()] ?? (/^\d$/.test(w) ? w : null);
+    return d ? d.repeat(k.toLowerCase() === 'double' ? 2 : 3) : m;
+  });
+  t = t.replace(/\b(zero|oh|one|two|three|four|five|six|seven|eight|nine)\b/gi, (w) => DIGIT_WORDS[w.toLowerCase()]);
+  const re = /(?:\+?91[\s-]*)?(?:0[\s-]*)?([6-9](?:[\s-]*\d){9})(?!\s*\d)/;
+  const m = t.match(re);
+  if (!m) return { phone: null, rest: text };
+  const phone = cleanPhone(m[1]);
+  if (!phone) return { phone: null, rest: text };
+  const rest = (t.slice(0, m.index) + ' ' + t.slice((m.index || 0) + m[0].length)).replace(/\b(number|no|num|phone|mobile|nambar|namber|sankhya|nambaru)\b\.?/gi, ' ');
+  return { phone, rest };
+}
+
 export interface ParseContext {
   customers: Customer[];
   products: Product[];
@@ -520,7 +562,8 @@ export interface ParseContext {
 
 /** Best-effort parse of one note into one entry, without any network. */
 export function offlineParse(text: string, ctx: ParseContext): DraftEntry[] {
-  const toks = tokenize(text);
+  const ph = extractPhone(text);
+  const toks = tokenize(ph.rest);
   const used = new Set<number>();
   // 1. Customer: best fuzzy match over 1- and 2-word windows.
   let cust: { c: Customer; score: number; at: number; len: number } | null = null;
@@ -603,6 +646,7 @@ export function offlineParse(text: string, ctx: ParseContext): DraftEntry[] {
     warnings: [],
   };
   entry = reconcile(entry, due);
+  if (ph.phone) entry.phone = ph.phone;
   if (!entry.total && !entry.paid) entry.warnings.push('no_amount');
   if (!entry.customerName) entry.warnings.push('no_customer');
   return [entry];
@@ -624,6 +668,7 @@ export interface AiEntry {
   balance_stated?: number | null;
   due_in_days?: number | null;
   note?: string | null;
+  phone?: string | null;
   confidence?: number | null;
 }
 
@@ -664,6 +709,7 @@ export function draftFromAi(e: AiEntry, ctx: ParseContext, now = Date.now()): Dr
       paid: num(e.paid) ?? 0,
       note: e.note || undefined,
       dueAt: due && due > 0 ? dayStart(now) + due * DAY + 10 * 3600000 : undefined,
+      phone: cleanPhone(e.phone) || undefined,
       confidence: c ? conf : conf * 0.85,
       warnings,
     },
@@ -715,4 +761,87 @@ export function hasTrigger(transcript: string, word: string): boolean {
   const w = normName(word);
   if (!w) return true;
   return normName(transcript).split(' ').some((t) => t === w || (w.length >= 4 && levenshtein(t, w) <= 1));
+}
+
+
+// ---------------------------------------------------------------- talk-back (spoken check)
+// After a voice note the app can read the entry back, ask for what is missing (bill total, who it was
+// for, the customer's WhatsApp number) and save when the shopkeeper says "yes" in any language.
+
+export type AskField = 'customer' | 'total' | 'paid' | 'phone';
+
+/** What to ask next for this entry, or null if nothing is missing. `asked` holds fields already asked twice/skipped. */
+export function nextAsk(e: DraftEntry, customers: Customer[], asked: Set<AskField>, askPhone = true): AskField | null {
+  if (e.kind !== 'cash' && !e.customerName.trim() && !asked.has('customer')) return 'customer';
+  // No bill total, or some item has no price: ask for the bill total.
+  if (e.kind === 'credit' && !asked.has('total') && (!e.total || e.items.some((i) => i.name.trim() && !i.amount))) return 'total';
+  if (e.kind === 'payment' && !e.paid && !asked.has('paid')) return 'paid';
+  if (askPhone && e.kind !== 'cash' && e.customerName.trim() && !asked.has('phone')) {
+    const c = e.customerId ? customers.find((x) => x.id === e.customerId) : undefined;
+    if (!cleanPhone(e.phone) && !cleanPhone(c?.phone) && !c?.noPhone) return 'phone';
+  }
+  return null;
+}
+
+const words = (list: string) => new Set(list.split(/\s*,\s*/).map(normName).filter(Boolean));
+const YES = words('yes, yeah, yep, yup, ok, okay, okey, save, saved, correct, right, done, sure, confirm, fine, good, haan, han, haa, ha, haanji, ji, theek, thik, sahi, bilkul, kar do, karo, houdu, haudu, howdu, hoon, sari, seri, saree, aamaa, aama, sheri, athe, ate, avunu, aunu, ounu, sare, హా, అవును, సరే, ಹೌದು, ಸರಿ, ಹಾ, हाँ, हां, हा, ठीक, सही, சரி, ஆமா, ஆமாம், ശരി, അതെ');
+const NO = words('no, nope, nahi, nahin, nai, na, mat, illa, illai, alla, beda, venda, vendam, venam, vaddu, kaadu, ledu, cancel, wrong, galat, thappu, tappu, wait, ruko, stop, नहीं, नही, मत, ಇಲ್ಲ, ಬೇಡ, ತಪ್ಪು, இல்லை, வேண்டாம், ഇല്ല, വേണ്ട, తప్పు, వద్దు, కాదు, లేదు');
+const SKIP = words('skip, leave, later, chhodo, chodo, chhod, baad, baadme, nanthara, mele, aparam, tarvata, छोड़ो, छोड़, बाद, ಬಿಡಿ, ಬಿಡು, ವിടൂ, വിട്, விடு, విడు, వదిలేయి');
+
+/** "yes" / "no" / "skip" for short replies, or null when the reply carries real content. */
+export function yesNo(text: string): 'yes' | 'no' | 'skip' | null {
+  const ws = normName(normalizeDigits(text)).split(' ').filter(Boolean);
+  if (!ws.length || /\d/.test(text)) return null;
+  const isW = (set: Set<string>) => ws.some((w) => set.has(w));
+  const rest = ws.filter((w) => !YES.has(w) && !NO.has(w) && !SKIP.has(w) && !FILLER.has(w));
+  if (isW(SKIP) && rest.length <= 1) return 'skip';
+  if (isW(NO) && rest.length <= 1) return 'no';
+  if (isW(YES) && !isW(NO) && ws.length <= 5 && rest.length <= 2) return 'yes';
+  return null;
+}
+
+/** The first spoken amount in a short reply ("three fifty", "₹450", "aidu nooru"), ignoring phone numbers. */
+export function spokenAmount(text: string): number | null {
+  const { rest } = extractPhone(text);
+  const toks = tokenize(rest);
+  const i = toks.findIndex((t) => t.num != null && t.num > 0);
+  if (i < 0) return null;
+  const a = toks[i].num as number;
+  const b = toks[i + 1]?.num;
+  // "three fifty" / "teen pachaas" is how prices are said: 350.
+  if (Number.isInteger(a) && a >= 1 && a <= 9 && b != null && Number.isInteger(b) && b >= 10 && b <= 99) return a * 100 + b;
+  return a;
+}
+
+const NAME_FILLER = words('name, naam, customer, grahak, hesaru, per, peru, peyar, is, hai, he, avaru, ivaru, avanu, its, it, for, ka, ki, ke, ge, ige, ಹೆಸರು, नाम, ग्राहक, பெயர், പേര്, పేరు');
+
+/** Put a spoken reply into the field that was asked about. Returns null if the reply didn't fit. */
+export function applyAnswer(e: DraftEntry, field: AskField, text: string, customers: Customer[]): DraftEntry | null {
+  if (field === 'phone') {
+    const p = extractPhone(text).phone || cleanPhone(text);
+    return p ? { ...e, phone: p } : null;
+  }
+  if (field === 'total' || field === 'paid') {
+    const n = spokenAmount(text);
+    if (n == null) return null;
+    if (field === 'paid') return { ...e, paid: n };
+    // One item without a price takes what's left of the bill.
+    const open = e.items.filter((i) => i.name.trim() && !i.amount);
+    const known = round2(e.items.reduce((s, i) => s + (i.amount || 0), 0));
+    const items = open.length === 1 && n > known ? e.items.map((i) => (i === open[0] ? { ...i, amount: round2(n - known), rate: i.qty ? round2((n - known) / i.qty) : i.rate } : i)) : e.items;
+    return { ...e, items, total: n, warnings: e.warnings.filter((w) => w !== 'no_amount') };
+  }
+  const m = matchCustomer(customers, text);
+  if (m && m.score >= 0.8) return { ...e, customerId: m.customer.id, customerName: m.customer.name, isNewCustomer: false, warnings: e.warnings.filter((w) => w !== 'no_customer' && w !== 'check_customer') };
+  const name = text
+    .replace(/[.,!?।]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w && !NAME_FILLER.has(normName(w)) && !FILLER.has(normName(w)))
+    .slice(0, 3)
+    .map((w) => (/^[a-z]/.test(w) ? w[0].toUpperCase() + w.slice(1) : w))
+    .join(' ');
+  if (!name) return null;
+  const again = matchCustomer(customers, name);
+  if (again && again.score >= 0.8) return { ...e, customerId: again.customer.id, customerName: again.customer.name, isNewCustomer: false, warnings: e.warnings.filter((w) => w !== 'no_customer') };
+  return { ...e, customerId: null, customerName: name, isNewCustomer: true, warnings: e.warnings.filter((w) => w !== 'no_customer') };
 }

@@ -88,7 +88,7 @@ export async function transcribe(
         httpMethod: 'POST',
         uploadType: UploadType.MULTIPART,
         fieldName: 'file',
-        mimeType: audio.mime || 'audio/mp4',
+        mimeType: audio.mime || (/\.wav$/i.test(audio.uri) ? 'audio/wav' : /\.caf$/i.test(audio.uri) ? 'audio/x-caf' : 'audio/mp4'),
         headers: { 'api-subscription-key': key },
         parameters: fields,
       });
@@ -116,6 +116,7 @@ Rules:
 - total: value of goods given in this entry (0 for a pure payment). paid: money received now. balance_stated: the balance/baaki/udhaar amount if the speaker said one, else null. If only paid and balance are said, total = paid + balance.
 - Understand number words in every language: e.g. Kannada nooraivattu=150, innooru=200, aidu nooru=500, saavira=1000; Hindi dedh sau=150, dhai sau=250, pachchees=25, saadhe teen=3.5, sava=1.25; Malayalam nooru=100, anjuru=500, aayiram=1000, ara kilo=0.5 kg; Tamil nooru=100, aayiram=1000; Telugu vanda=100, veyyi=1000. "1.5k" = 1500. Amounts are rupees.
 - Words for paid: paid, kotru/kottaru/kottidare (kn), diya/diye/jama (hi), thannu/koduthu (ml), kuduthaanga (ta), ichharu/ichadu (te), gpay, phonepe, upi, cash. Words for still owed: baaki/bakki/balance/udhaar/credit/due/pending/kadan.
+- phone: the customer's mobile number if it is spoken (10 digits; it may be said digit by digit, in groups, with "double"/"triple", or in any language's number words), digits only. Else null. Never treat a phone number as an amount.
 - due_in_days if they say when it will be paid ("next week" = 7, "tomorrow" = 1, "monday" = days until Monday), else null.
 - note: anything else useful in short English (e.g. "will pay on Friday", "paid by GPay"). Else null.
 - confidence: 0 to 1, how sure you are this entry is exactly right. Lower it if the name, amounts or items were unclear.
@@ -124,7 +125,7 @@ Rules:
 - Never invent amounts that were not said or that can't be computed from the PRODUCTS prices.
 
 Reply with only a JSON object of this shape:
-{"entries":[{"customer_id":string|null,"customer_name":string,"type":"credit"|"payment"|"cash","items":[{"name":string,"qty":number|null,"unit":string|null,"rate":number|null,"amount":number|null}],"total":number,"paid":number,"balance_stated":number|null,"due_in_days":number|null,"note":string|null,"confidence":number}]}`;
+{"entries":[{"customer_id":string|null,"customer_name":string,"type":"credit"|"payment"|"cash","items":[{"name":string,"qty":number|null,"unit":string|null,"rate":number|null,"amount":number|null}],"total":number,"paid":number,"balance_stated":number|null,"due_in_days":number|null,"note":string|null,"phone":string|null,"confidence":number}]}`;
 
 const HANDS_FREE = `\n\nHANDS-FREE CLIP: this was picked up by an always-on microphone in the shop. It may be ordinary conversation, bargaining, a phone call or the radio. Only return an entry if the speech clearly records a sale on credit, money received, or a cash sale for the khata (for example the shopkeeper telling the phone "Raju 200 kotru"). Questions like "how much is rice?" or prices being discussed are NOT entries. If unsure, return {"entries": []}.`;
 

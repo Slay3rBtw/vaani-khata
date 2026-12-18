@@ -10,7 +10,8 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.vaanikhata.app",
       "infoPlist": {
-        "NSMicrophoneUsageDescription": "Vaani Khata records your voice notes to write khata entries."
+        "NSMicrophoneUsageDescription": "Vaani Khata records your voice notes to write khata entries.",
+        "NSSpeechRecognitionUsageDescription": "In Shop mode, Vaani Khata listens on the phone for your keyword before reading a note."
       }
     },
     "android": {
@@ -43,6 +44,13 @@
         "expo-notifications",
         {
           "color": "#0E6B4E"
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Vaani Khata records your voice notes to write khata entries.",
+          "speechRecognitionPermission": "In Shop mode, Vaani Khata listens on the phone for your keyword before reading a note."
         }
       ]
     ],
