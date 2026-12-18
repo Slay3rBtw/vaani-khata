@@ -34,7 +34,8 @@ async function post(path: string, key: string, init: { body: any; json?: boolean
       signal: ctl.signal,
     });
   } catch (e: any) {
-    throw new AiError('No internet. The note is saved and will be read when you are back online.', 'offline');
+    if (e?.name === 'AbortError') throw new AiError('Sarvam took too long to answer. The note is saved; tap Retry.', 'server');
+    throw new AiError(`Could not reach Sarvam (${e?.message || e}). The note is saved; tap Retry when you are online.`, 'offline');
   } finally {
     clearTimeout(timer);
   }
