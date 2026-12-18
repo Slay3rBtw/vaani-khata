@@ -3,6 +3,7 @@ import { File } from 'expo-file-system';
 import React, { useState } from 'react';
 import { Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { testKey } from '../ai';
+import { testGeminiKey } from '../gate';
 import { LANGS } from '../i18n';
 import { AppData, demoData, emptyData, newId, Product, SpeechLang } from '../logic';
 import { shareTextFile } from '../share';
@@ -25,7 +26,8 @@ const SPEECH: { v: SpeechLang; label: string }[] = [
 ];
 
 export default function SettingsScreen() {
-  const { data, t, setSettings, apiKey, setApiKey, update, replaceAll } = useStore();
+  const { data, t, setSettings, apiKey, setApiKey, geminiKey, setGeminiKey, update, replaceAll } = useStore();
+  const [gkey, setGkey] = useState(geminiKey);
   const th = useTheme();
   const toast = useToast();
   const s = data.settings;
@@ -86,6 +88,22 @@ export default function SettingsScreen() {
         <Row>
           <Btn title={testing ? '…' : apiKey ? t('save') + ' & test' : t('save')} onPress={saveKey} disabled={testing} />
           {apiKey ? <Text style={{ color: th.adv, fontWeight: '700' }}>● connected</Text> : <Text style={{ color: th.saffron, fontWeight: '700' }}>● not set</Text>}
+        </Row>
+      </Card>
+
+      <Card>
+        <Text style={{ color: th.ink, fontWeight: '800', fontSize: 16 }}>👂 {t('shop_mode')}: free filter (optional)</Text>
+        <P sub>In Shop mode, a free Gemini check listens to each clip first and throws away ordinary talk, so Sarvam credits are only used for real khata notes. Get a free key at Google AI Studio (sign in with your Google account, then “Create API key”). Your Gemini or ChatGPT subscription is not needed and does not include this.</P>
+        <P sub>Note: on Google's free tier, Google may use the clips to improve its products. Leave this empty if you don't want that.</P>
+        <Pressable onPress={() => Linking.openURL('https://aistudio.google.com/apikey')}><Text style={{ color: th.accent, fontWeight: '700' }}>aistudio.google.com/apikey ↗</Text></Pressable>
+        <Field label="Gemini API key" value={gkey} onChangeText={setGkey} autoCapitalize="none" autoCorrect={false} secureTextEntry={!!geminiKey && gkey === geminiKey} placeholder="AIza..." />
+        <Row>
+          <Btn title={t('save') + (gkey.trim() ? ' & test' : '')} onPress={async () => {
+            await setGeminiKey(gkey);
+            if (!gkey.trim()) return;
+            try { await testGeminiKey(gkey.trim()); toast({ text: '✓ Gemini key works', tone: 'ok' }); } catch (e: any) { toast({ text: e?.message || String(e), tone: 'warn' }); }
+          }} />
+          {geminiKey ? <Text style={{ color: th.adv, fontWeight: '700' }}>● on</Text> : <Text style={{ color: th.sub, fontWeight: '700' }}>● off</Text>}
         </Row>
       </Card>
 

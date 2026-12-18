@@ -79,7 +79,7 @@ export function useAfterSave() {
 }
 
 export default function HomeScreen({ openCustomer }: { openCustomer: (id: string) => void }) {
-  const { data, t, apiKey, online, processNote, busyNotes, update, lang } = useStore();
+  const { data, t, apiKey, geminiKey, skipped, online, processNote, busyNotes, update, lang } = useStore();
   const th = useTheme();
   const toast = useToast();
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -131,6 +131,7 @@ export default function HomeScreen({ openCustomer }: { openCustomer: (id: string
               <View style={{ height: 10, width: `${Math.round(shop.level * 100)}%`, backgroundColor: shop.hearing ? th.saffron : '#fff' }} />
             </View>
             <Text style={{ color: '#fff', opacity: 0.92 }}>{shop.heardClips} {t('heard_n')} · {shop.found} {t('found_n')}{data.settings.triggerWord ? ` · ${t('start_with')} “${data.settings.triggerWord}”` : ''}</Text>
+            <Text style={{ color: '#fff', opacity: 0.8, fontSize: 13 }}>{geminiKey ? `Free filter on · ${skipped} skipped (no Sarvam credits used)` : 'Tip: add a free Gemini key in Settings so ordinary talk costs no Sarvam credits.'}</Text>
             {shop.error ? <Text style={{ color: '#fff' }}>⚠ {shop.error}</Text> : null}
             <Btn title={'■ ' + t('stop')} kind="quiet" onPress={shop.stop} />
           </Card>

@@ -4,25 +4,27 @@ import * as SecureStore from 'expo-secure-store';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { AiError, extract, keyterms, transcribe } from './ai';
+import { khataGate } from './gate';
 import { File } from 'expo-file-system';
 import { AppData, Customer, hasTrigger, defaultSettings, Draft, DraftEntry, emptyData, Lang, newId, offlineParse, Settings, Txn, VoiceNote } from './logic';
 import { tr } from './i18n';
 
 const KEY = 'vaanikhata.data.v1';
 const API_KEY = 'vaanikhata.sarvam';
+const GEMINI_KEY = 'vaanikhata.gemini';
 
-async function readSecret(): Promise<string> {
+async function readSecret(name = API_KEY): Promise<string> {
   try {
-    if (Platform.OS === 'web') return (globalThis as any).localStorage?.getItem(API_KEY) || '';
-    return (await SecureStore.getItemAsync(API_KEY)) || '';
+    if (Platform.OS === 'web') return (globalThis as any).localStorage?.getItem(name) || '';
+    return (await SecureStore.getItemAsync(name)) || '';
   } catch {
     return '';
   }
 }
-async function writeSecret(v: string) {
-  if (Platform.OS === 'web') (globalThis as any).localStorage?.setItem(API_KEY, v);
-  else if (v) await SecureStore.setItemAsync(API_KEY, v);
-  else await SecureStore.deleteItemAsync(API_KEY);
+async function writeSecret(v: string, name = API_KEY) {
+  if (Platform.OS === 'web') (globalThis as any).localStorage?.setItem(name, v);
+  else if (v) await SecureStore.setItemAsync(name, v);
+  else await SecureStore.deleteItemAsync(name);
 }
 
 interface Store {
@@ -32,6 +34,10 @@ interface Store {
   lang: Lang;
   apiKey: string;
   setApiKey: (k: string) => Promise<void>;
+  geminiKey: string;
+  setGeminiKey: (k: string) => Promise<void>;
+  /** Shop-mode clips the free Gemini check threw away (Sarvam credits saved). */
+  skipped: number;
   online: boolean;
   update: (fn: (d: AppData) => AppData, label?: string) => void;
   undo: () => string | null;
@@ -52,6 +58,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [data, setData] = useState<AppData>(emptyData);
   const [loaded, setLoaded] = useState(false);
   const [apiKey, setKey] = useState('');
+  const [geminiKey, setGKey] = useState('');
+  const gRef = useRef('');
+  gRef.current = geminiKey;
+  const [skipped, setSkipped] = useState(0);
   const [online, setOnline] = useState(true);
   const [busyNotes, setBusy] = useState<Set<string>>(new Set());
   const history = useRef<{ data: AppData; label: string }[]>([]);
@@ -62,9 +72,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   keyRef.current = apiKey;
 
   useEffect(() => {
-    Promise.all([AsyncStorage.getItem(KEY), readSecret()])
-      .then(([s, k]) => {
+    Promise.all([AsyncStorage.getItem(KEY), readSecret(), readSecret(GEMINI_KEY)])
+      .then(([s, k, g]) => {
         setKey(k);
+        setGKey(g);
         if (s) {
           const d = JSON.parse(s) as AppData;
           if (d && d.version === 1) setData({ ...emptyData(), ...d, settings: { ...defaultSettings, ...d.settings }, notes: (d.notes || []).map((n) => ({ ...n, status: n.status === 'working' ? 'pending' : n.status })) });
@@ -111,6 +122,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     await writeSecret(k.trim());
     setKey(k.trim());
   }, []);
+  const setGeminiKey = useCallback(async (k: string) => {
+    await writeSecret(k.trim(), GEMINI_KEY);
+    setGKey(k.trim());
+  }, []);
 
   const addNote = useCallback((n: VoiceNote) => quiet((d) => ({ ...d, notes: [...d.notes.filter((x) => x.id !== n.id), n] })), [quiet]);
 
@@ -125,12 +140,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       try {
         setStatus('working');
         const d = dataRef.current;
-        const { transcript, language } = await transcribe(keyRef.current, { uri: note.uri }, note.speechLang, keyterms(d.customers, d.products));
         const drop = () => {
           quiet((x) => ({ ...x, notes: x.notes.filter((n) => n.id !== note.id) }));
           if (Platform.OS !== 'web') try { new File(note.uri).delete(); } catch {}
           return null;
         };
+        // Shop mode: a free Gemini check first, so Sarvam only hears real khata talk.
+        if (note.handsFree && gRef.current) {
+          const g = await khataGate(gRef.current, note.uri, d.settings.triggerWord);
+          if (!g.keep) {
+            setSkipped((n) => n + 1);
+            return drop();
+          }
+        }
+        const { transcript, language } = await transcribe(keyRef.current, { uri: note.uri }, note.speechLang, keyterms(d.customers, d.products));
         if (note.handsFree && (!transcript || !hasTrigger(transcript, d.settings.triggerWord))) return drop();
         if (!transcript) throw new AiError('Could not hear anything in that note. Try again a little closer to the phone.', 'bad');
         let entries: DraftEntry[];
@@ -214,8 +237,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const t = useCallback((k: string) => tr(lang, k), [lang]);
 
   const value = useMemo<Store>(
-    () => ({ data, loaded, t, lang, apiKey, setApiKey, online, update, undo, canUndo, setSettings, replaceAll, processNote, addNote, commitDraft, busyNotes }),
-    [data, loaded, t, lang, apiKey, setApiKey, online, update, undo, canUndo, setSettings, replaceAll, processNote, addNote, commitDraft, busyNotes]
+    () => ({ data, loaded, t, lang, apiKey, setApiKey, geminiKey, setGeminiKey, skipped, online, update, undo, canUndo, setSettings, replaceAll, processNote, addNote, commitDraft, busyNotes }),
+    [data, loaded, t, lang, apiKey, setApiKey, geminiKey, setGeminiKey, skipped, online, update, undo, canUndo, setSettings, replaceAll, processNote, addNote, commitDraft, busyNotes]
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
