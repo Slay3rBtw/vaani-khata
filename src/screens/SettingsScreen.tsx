@@ -7,7 +7,7 @@ import { LANGS } from '../i18n';
 import { AppData, demoData, emptyData, newId, Product, SpeechLang } from '../logic';
 import { shareTextFile } from '../share';
 import { useStore } from '../store';
-import { Btn, Card, Chip, Field, H1, H2, Icon, ListItem, P, Row, Toggle, useTheme, useToast } from '../ui';
+import { Btn, Card, Chip, confirmAction, Field, H1, H2, Icon, IconBtn, ListItem, P, Row, Toggle, useTheme, useToast } from '../ui';
 import { shopModeAvailable } from '../useShopMode';
 
 const SPEECH: { v: SpeechLang; label: string }[] = [
@@ -36,7 +36,9 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 }
 
 export default function SettingsScreen() {
-  const { data, t, setSettings, apiKey, setApiKey, update, replaceAll } = useStore();
+  const { data, t, setSettings, apiKey, setApiKey, update, replaceAll, stores, storeId, switchStore, addStore, deleteStore, resetStore } = useStore();
+  const [newStore, setNewStore] = useState('');
+  const [addingStore, setAddingStore] = useState(false);
   const th = useTheme();
   const toast = useToast();
   const s = data.settings;
@@ -76,6 +78,30 @@ export default function SettingsScreen() {
   return (
     <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, gap: 8, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
       <H1>{t('tab_settings')}</H1>
+
+      <Group title={t('stores')}>
+        {stores.map((x) => (
+          <ListItem
+            key={x.id}
+            icon={x.id === storeId ? 'check-circle' : 'circle'}
+            title={x.name || 'My shop'}
+            detail={x.id === storeId ? t('store_open') : undefined}
+            onPress={x.id === storeId ? undefined : () => switchStore(x.id).then(() => toast({ text: `${t('store_open')}: ${x.name || 'My shop'}`, tone: 'ok' }))}
+            right={x.id !== storeId ? <IconBtn icon="trash-2" size={36} tone="plain" label={t('delete')} onPress={() => confirmAction(`${t('delete')} “${x.name || 'My shop'}”?`, t('delete_store_msg'), t('delete'), () => deleteStore(x.id))} /> : undefined}
+          />
+        ))}
+        {addingStore ? (
+          <View style={{ gap: 10, paddingVertical: 8 }}>
+            <Field label={t('shop_name')} value={newStore} onChangeText={setNewStore} placeholder="Sri Ganesh Flowers" autoFocus />
+            <Row>
+              <Btn title={t('add_store')} disabled={!newStore.trim()} onPress={() => { addStore(newStore).then(() => toast({ text: `${t('store_open')}: ${newStore.trim()}`, tone: 'ok' })); setNewStore(''); setAddingStore(false); }} />
+              <Btn title={t('cancel')} kind="ghost" onPress={() => setAddingStore(false)} />
+            </Row>
+          </View>
+        ) : (
+          <ListItem icon="plus" title={t('add_store')} detail={t('add_store_hint')} onPress={() => setAddingStore(true)} />
+        )}
+      </Group>
 
       <Group title={t('speech_language')}>
         <Row style={{ paddingVertical: 8 }}>{SPEECH.map((x) => <Chip key={x.v} label={x.v === 'unknown' ? t('auto_detect') : x.label} on={s.speechLang === x.v} onPress={() => setSettings({ speechLang: x.v })} />)}</Row>
@@ -178,7 +204,21 @@ export default function SettingsScreen() {
       <Group title={t('backup')}>
         <ListItem icon="download" title={t('backup')} detail="Save a copy to WhatsApp or Google Drive" onPress={() => shareTextFile(`vaani-khata-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ ...data, notes: [] }), 'application/json').catch((e) => toast({ text: String(e?.message || e), tone: 'warn' }))} />
         <ListItem icon="upload" title={t('restore')} onPress={restore} />
-        <ListItem icon="shopping-bag" title={t('demo')} onPress={() => replaceAll(demoData({ ...data }))} />
+        <ListItem icon="shopping-bag" title={t('demo')} onPress={() => confirmAction(t('demo') + '?', t('demo_msg'), t('demo'), () => replaceAll(demoData({ ...data })))} />
+      </Group>
+
+      <Group title={t('danger_zone')}>
+        <ListItem
+          icon="alert-octagon"
+          title={t('reset_store')}
+          detail={t('reset_store_hint')}
+          onPress={() =>
+            confirmAction(`${t('reset_store')}: ${s.shopName || 'My shop'}?`, t('reset_store_msg').replace('{c}', String(data.customers.length)).replace('{e}', String(data.txns.length)), t('reset'), () => {
+              resetStore();
+              toast({ text: t('reset_done'), tone: 'ok' });
+            })
+          }
+        />
       </Group>
       <P sub style={{ marginTop: 16, fontSize: 12, textAlign: 'center' }}>Vaani Khata 1.1 · Speech: Sarvam Saaras v4 · Understanding: {s.llmModel}</P>
     </ScrollView>

@@ -5,10 +5,22 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { Platform } from 'react-native';
 import { AiError, extract, keyterms, transcribe } from './ai';
 import { File } from 'expo-file-system';
-import { AppData, cleanPhone, Customer, hasTrigger, defaultSettings, Draft, DraftEntry, emptyData, Lang, newId, offlineParse, Settings, Txn, VoiceNote } from './logic';
+import { AppData, cleanPhone, Customer, hasTrigger, defaultSettings, Draft, DraftEntry, emptyData, Lang, newId, normName, offlineParse, Settings, Txn, VoiceNote } from './logic';
 import { tr } from './i18n';
 
 const KEY = 'vaanikhata.data.v1';
+const STORES_KEY = 'vaanikhata.stores.v1';
+/** The first store keeps the original key so existing data carries over. */
+const dataKey = (id: string) => (id === 'main' ? KEY : `${KEY}.${id}`);
+
+export interface StoreRef { id: string; name: string }
+
+function hydrate(s: string | null): AppData {
+  if (!s) return emptyData();
+  const d = JSON.parse(s) as AppData;
+  if (!d || d.version !== 1) return emptyData();
+  return { ...emptyData(), ...d, settings: { ...defaultSettings, ...d.settings }, notes: (d.notes || []).map((n) => ({ ...n, status: n.status === 'working' ? 'pending' : n.status })) };
+}
 const API_KEY = 'vaanikhata.sarvam';
 
 async function readSecret(name = API_KEY): Promise<string> {
@@ -44,6 +56,14 @@ interface Store {
   /** Save confirmed entries to the ledger. Creates new customers as needed. Returns the saved txns. */
   commitDraft: (draft: Draft, entries: DraftEntry[]) => Txn[];
   busyNotes: Set<string>;
+  /** Shops on this phone, each with its own customers and khata. */
+  stores: StoreRef[];
+  storeId: string;
+  switchStore: (id: string) => Promise<void>;
+  addStore: (name: string) => Promise<void>;
+  deleteStore: (id: string) => Promise<void>;
+  /** Clear every customer, entry, note and draft of the current store. Settings and products stay. */
+  resetStore: () => void;
 }
 
 const Ctx = createContext<Store | null>(null);
@@ -60,25 +80,46 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   dataRef.current = data;
   const keyRef = useRef(apiKey);
   keyRef.current = apiKey;
+  const [stores, setStores] = useState<StoreRef[]>([{ id: 'main', name: '' }]);
+  const [storeId, setStoreId] = useState('main');
+  const storeRef = useRef('main');
 
   useEffect(() => {
-    Promise.all([AsyncStorage.getItem(KEY), readSecret()])
-      .then(([s, k]) => {
+    Promise.all([AsyncStorage.getItem(STORES_KEY), readSecret()])
+      .then(async ([st, k]) => {
         setKey(k);
-        if (s) {
-          const d = JSON.parse(s) as AppData;
-          if (d && d.version === 1) setData({ ...emptyData(), ...d, settings: { ...defaultSettings, ...d.settings }, notes: (d.notes || []).map((n) => ({ ...n, status: n.status === 'working' ? 'pending' : n.status })) });
-        }
+        const meta = st ? (JSON.parse(st) as { active: string; list: StoreRef[] }) : null;
+        const list = meta?.list?.length ? meta.list : [{ id: 'main', name: '' }];
+        const active = list.some((x) => x.id === meta?.active) ? meta!.active : list[0].id;
+        setStores(list);
+        setStoreId(active);
+        storeRef.current = active;
+        setData(hydrate(await AsyncStorage.getItem(dataKey(active))));
       })
       .catch(() => {})
       .finally(() => setLoaded(true));
   }, []);
 
+  // Save the current store's data (debounced), into that store's own key.
   useEffect(() => {
     if (!loaded) return;
-    const h = setTimeout(() => AsyncStorage.setItem(KEY, JSON.stringify(data)).catch(() => {}), 150);
+    const id = storeRef.current;
+    const h = setTimeout(() => AsyncStorage.setItem(dataKey(id), JSON.stringify(data)).catch(() => {}), 150);
     return () => clearTimeout(h);
   }, [data, loaded]);
+
+  // Keep the store list's names in step with each shop's name.
+  useEffect(() => {
+    if (!loaded) return;
+    setStores((l) => {
+      const name = data.settings.shopName;
+      if (l.find((x) => x.id === storeId)?.name === name) return l;
+      return l.map((x) => (x.id === storeId ? { ...x, name } : x));
+    });
+  }, [data.settings.shopName, storeId, loaded]);
+  useEffect(() => {
+    if (loaded) AsyncStorage.setItem(STORES_KEY, JSON.stringify({ active: storeId, list: stores })).catch(() => {});
+  }, [stores, storeId, loaded]);
 
   const update = useCallback((fn: (d: AppData) => AppData, label = 'change') => {
     history.current.push({ data: dataRef.current, label });
@@ -183,6 +224,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           let cid = e.customerId;
           const name = e.customerName.trim();
           const phone = cleanPhone(e.phone) || undefined;
+          // Same new name twice (e.g. saving several notes at once): reuse the customer just made.
+          if (!cid && name && e.kind !== 'cash') cid = customers.find((c) => normName(c.name) === normName(name))?.id ?? null;
           if (!cid && name && e.kind !== 'cash') {
             const c: Customer = { id: newId(), name, phone, aliases: [], noPhone: e.noPhone && !phone ? true : undefined, createdAt: Date.now() };
             customers.push(c);
@@ -216,12 +259,44 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [update]
   );
 
+  const switchStore = useCallback(async (id: string) => {
+    if (id === storeRef.current) return;
+    await AsyncStorage.setItem(dataKey(storeRef.current), JSON.stringify(dataRef.current)).catch(() => {});
+    const next = hydrate(await AsyncStorage.getItem(dataKey(id)));
+    history.current = [];
+    setCanUndo(false);
+    storeRef.current = id;
+    dataRef.current = next;
+    setStoreId(id);
+    setData(next);
+  }, []);
+
+  const addStore = useCallback(async (name: string) => {
+    const id = newId();
+    const cur = dataRef.current.settings;
+    // A new shop starts empty but keeps this phone's languages and keyword.
+    const fresh: AppData = { ...emptyData(), settings: { ...defaultSettings, uiLang: cur.uiLang, msgLang: cur.msgLang, speechLang: cur.speechLang, triggerWord: cur.triggerWord, ownerName: cur.ownerName, shopName: name.trim(), onboarded: true } };
+    await AsyncStorage.setItem(dataKey(id), JSON.stringify(fresh));
+    setStores((l) => [...l, { id, name: name.trim() }]);
+    await switchStore(id);
+  }, [switchStore]);
+
+  const deleteStore = useCallback(async (id: string) => {
+    if (id === storeRef.current) return;
+    await AsyncStorage.removeItem(dataKey(id)).catch(() => {});
+    setStores((l) => l.filter((x) => x.id !== id));
+  }, []);
+
+  const resetStore = useCallback(() => {
+    update((d) => ({ ...d, customers: [], txns: [], notes: [], drafts: [] }), 'reset');
+  }, [update]);
+
   const lang = data.settings.uiLang;
   const t = useCallback((k: string) => tr(lang, k), [lang]);
 
   const value = useMemo<Store>(
-    () => ({ data, loaded, t, lang, apiKey, setApiKey, online, update, undo, canUndo, setSettings, replaceAll, processNote, addNote, commitDraft, busyNotes }),
-    [data, loaded, t, lang, apiKey, setApiKey, online, update, undo, canUndo, setSettings, replaceAll, processNote, addNote, commitDraft, busyNotes]
+    () => ({ data, loaded, t, lang, apiKey, setApiKey, online, update, undo, canUndo, setSettings, replaceAll, processNote, addNote, commitDraft, busyNotes, stores, storeId, switchStore, addStore, deleteStore, resetStore }),
+    [data, loaded, t, lang, apiKey, setApiKey, online, update, undo, canUndo, setSettings, replaceAll, processNote, addNote, commitDraft, busyNotes, stores, storeId, switchStore, addStore, deleteStore, resetStore]
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

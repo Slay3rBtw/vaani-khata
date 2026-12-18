@@ -52,6 +52,12 @@ updates Raju's running balance, reads it back aloud, and offers a WhatsApp recei
   free speech recognizer listens for your keyword (default “khata”, change it in Settings). Only a sentence
   that has the keyword, or the sentence right after you say the keyword alone, is sent to Sarvam. Everything
   else is deleted on the phone and costs nothing. Needs the installed app (APK / iPhone build), not Expo Go.
+- **Tabs in plain words:** “Yohan bought chips for 20”, “Yohan owes me 20”, “put 20 on Yohan's tab”,
+  “20 udhaar likho”, “kodbeku” all add the amount to that customer's khata.
+- **Several stores** on one phone, each with its own customers and khata (Settings → Stores, or tap the
+  shop name on Home to switch). **Reset this store** clears customers and entries after a confirm.
+- **Select / Select all** on “To check”, waiting notes and Customers, to save or remove many at once
+  (always with a confirm, and Undo right after).
 - “Type instead” for noisy places.
 - Customers with running balance, days owed, last payment, credit limit warning, other names (aliases).
 - Every entry: goods given, payment received or cash sale, items with qty/unit/amount, notes, the original

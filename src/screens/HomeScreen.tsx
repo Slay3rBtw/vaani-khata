@@ -6,10 +6,10 @@ import { PlayButton } from '../audio';
 import ConfirmSheet from '../ConfirmSheet';
 import { LANGS, spokenConfirm, titleFor } from '../i18n';
 import MicButton from '../MicButton';
-import { balanceOf, balances, dayStart, Draft, fmtDate, fmtTime, rupees, summary, Txn } from '../logic';
+import { balanceOf, balances, dayStart, Draft, fmtDate, fmtTime, reconcile, rupees, summary, Txn } from '../logic';
 import { openWhatsApp, receiptText } from '../share';
 import { useStore } from '../store';
-import { Btn, Card, Field, H2, Icon, IconDot, P, Row, useTheme, useToast } from '../ui';
+import { Btn, Card, Check, confirmAction, Field, H2, Icon, IconDot, P, Row, SelectBar, useTheme, useToast } from '../ui';
 import { useShopMode } from '../useShopMode';
 import { useVoice } from '../useVoice';
 
@@ -82,7 +82,7 @@ export function useAfterSave() {
 }
 
 export default function HomeScreen({ openCustomer }: { openCustomer: (id: string) => void }) {
-  const { data, t, apiKey, online, processNote, busyNotes, update, lang } = useStore();
+  const { data, t, apiKey, online, processNote, busyNotes, update, lang, undo, commitDraft, stores, storeId, switchStore } = useStore();
   const th = useTheme();
   const toast = useToast();
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -107,6 +107,28 @@ export default function HomeScreen({ openCustomer }: { openCustomer: (id: string
     }
   };
 
+  // "Select" mode for the To check and waiting lists.
+  const [sel, setSel] = useState<'drafts' | 'notes' | null>(null);
+  const [pickStore, setPickStore] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const startSel = (k: 'drafts' | 'notes') => { setSel(k); setPicked(new Set()); };
+  const toggle = (id: string) => setPicked((p) => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const removeSelected = (k: 'drafts' | 'notes') => {
+    const ids = picked;
+    update((x) => (k === 'drafts' ? { ...x, drafts: x.drafts.filter((d) => !ids.has(d.id)) } : { ...x, notes: x.notes.filter((n) => !ids.has(n.id)) }), 'remove');
+    setSel(null);
+    toast({ text: `${ids.size} removed`, tone: 'ok', action: { label: t('undo'), run: () => undo() } });
+  };
+  const saveSelected = () => {
+    let n = 0;
+    for (const d of data.drafts.filter((x) => picked.has(x.id))) {
+      const clean = d.entries.map((e) => reconcile({ ...e, warnings: [] })).filter((e) => e.total || e.paid);
+      if (clean.length) { commitDraft(d, clean); n += clean.length; }
+    }
+    setSel(null);
+    toast({ text: `${n} ${t('saved').toLowerCase()}`, tone: 'ok' });
+  };
+
   const now = Date.now();
   const today = summary(data, dayStart(now), now);
   const outstanding = useMemo(() => {
@@ -123,7 +145,10 @@ export default function HomeScreen({ openCustomer }: { openCustomer: (id: string
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, gap: 12, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
         {/* Header: what matters most, at a glance. */}
         <Row style={{ justifyContent: 'space-between' }}>
-          <Text style={{ color: th.sub, fontSize: 15, fontWeight: '500' }}>{data.settings.shopName || 'Vaani Khata'}</Text>
+          <Pressable onPress={() => stores.length > 1 && setPickStore(!pickStore)} hitSlop={8} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <Text style={{ color: th.sub, fontSize: 15, fontWeight: '500' }}>{data.settings.shopName || 'Vaani Khata'}</Text>
+            {stores.length > 1 ? <Icon name={pickStore ? 'chevron-up' : 'chevron-down'} size={16} color={th.sub} /> : null}
+          </Pressable>
           {!online ? (
             <Row style={{ backgroundColor: th.chip, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4, gap: 6 }}>
               <Icon name="wifi-off" size={13} color={th.sub} />
@@ -131,6 +156,16 @@ export default function HomeScreen({ openCustomer }: { openCustomer: (id: string
             </Row>
           ) : null}
         </Row>
+        {pickStore ? (
+          <Card style={{ paddingVertical: 6, gap: 0 }}>
+            {stores.map((x) => (
+              <Pressable key={x.id} onPress={() => { setPickStore(false); switchStore(x.id); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 46 }}>
+                <Icon name={x.id === storeId ? 'check-circle' : 'circle'} size={18} color={x.id === storeId ? th.track : th.faint} />
+                <Text style={{ color: th.ink, fontSize: 16, fontWeight: x.id === storeId ? '600' : '400' }}>{x.name || 'My shop'}</Text>
+              </Pressable>
+            ))}
+          </Card>
+        ) : null}
         <View>
           <Text style={{ color: th.sub, fontSize: 14 }}>{t('to_collect')}</Text>
           <Text style={{ color: th.ink, fontSize: 40, fontWeight: '700', letterSpacing: -1.2, fontVariant: ['tabular-nums'] }}>{rupees(outstanding)}</Text>
@@ -184,10 +219,26 @@ export default function HomeScreen({ openCustomer }: { openCustomer: (id: string
 
         {data.drafts.length ? (
           <>
-            <H2>{t('to_review')} · {data.drafts.length}</H2>
+            <Row style={{ justifyContent: 'space-between', marginTop: 14 }}>
+              <H2 style={{ marginTop: 0 }}>{t('to_review')} · {data.drafts.length}</H2>
+              {sel !== 'drafts' ? <Btn title={t('select')} kind="ghost" onPress={() => startSel('drafts')} /> : null}
+            </Row>
+            {sel === 'drafts' ? (
+              <SelectBar
+                count={picked.size}
+                total={data.drafts.length}
+                onAll={() => setPicked(picked.size === data.drafts.length ? new Set() : new Set(data.drafts.map((d) => d.id)))}
+                onDone={() => setSel(null)}
+                actions={[
+                  { label: t('save_selected'), icon: 'check', run: () => confirmAction(t('confirm_save').replace('{n}', String(picked.size)), t('confirm_save_msg'), t('save_selected'), saveSelected) },
+                  { label: t('remove_selected'), icon: 'trash-2', danger: true, run: () => confirmAction(t('confirm_remove').replace('{n}', String(picked.size)), t('confirm_remove_msg'), t('remove_selected'), () => removeSelected('drafts')) },
+                ]}
+              />
+            ) : null}
             {data.drafts.map((d) => (
-              <Pressable key={d.id} onPress={() => setDraft(d)}>
+              <Pressable key={d.id} onPress={() => (sel === 'drafts' ? toggle(d.id) : setDraft(d))}>
                 <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12, borderColor: th.saffronSoft, backgroundColor: th.saffronSoft }}>
+                  {sel === 'drafts' ? <Check on={picked.has(d.id)} onPress={() => toggle(d.id)} /> : null}
                   {d.audioUri ? <PlayButton uri={d.audioUri} size={40} /> : <IconDot icon="edit-3" />}
                   <View style={{ flex: 1 }}>
                     <Text style={{ color: th.ink, fontSize: 15, fontWeight: '600' }} numberOfLines={2}>{d.entries.map((e) => titleFor(lang, e.customerName, e)).join(' · ') || d.transcript}</Text>
@@ -202,10 +253,23 @@ export default function HomeScreen({ openCustomer }: { openCustomer: (id: string
 
         {data.notes.length ? (
           <>
-            <H2>{t('waiting_notes')}</H2>
+            <Row style={{ justifyContent: 'space-between', marginTop: 14 }}>
+              <H2 style={{ marginTop: 0 }}>{t('waiting_notes')}</H2>
+              {sel !== 'notes' ? <Btn title={t('select')} kind="ghost" onPress={() => startSel('notes')} /> : null}
+            </Row>
+            {sel === 'notes' ? (
+              <SelectBar
+                count={picked.size}
+                total={data.notes.length}
+                onAll={() => setPicked(picked.size === data.notes.length ? new Set() : new Set(data.notes.map((n) => n.id)))}
+                onDone={() => setSel(null)}
+                actions={[{ label: t('remove_selected'), icon: 'trash-2', danger: true, run: () => confirmAction(t('confirm_remove').replace('{n}', String(picked.size)), t('confirm_remove_msg'), t('remove_selected'), () => removeSelected('notes')) }]}
+              />
+            ) : null}
             {data.notes.map((n, i) => (
               <View key={n.id} style={{ gap: 6, paddingVertical: 8 }}>
                 <Row style={{ flexWrap: 'nowrap', gap: 12 }}>
+                  {sel === 'notes' ? <Check on={picked.has(n.id)} onPress={() => toggle(n.id)} /> : null}
                   <PlayButton uri={n.uri} size={40} />
                   <View style={{ flex: 1 }}>
                     <Text style={{ color: th.ink, fontWeight: '600', fontSize: 15 }}>{t('voice_note')} {i + 1}</Text>

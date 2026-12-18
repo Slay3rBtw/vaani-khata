@@ -105,7 +105,7 @@ function EntryEditor({ e, onChange, onRemove, multi }: { e: DraftEntry; onChange
           <P sub style={{ flex: 1 }}>{e.note}</P>
         </Row>
       ) : null}
-      {e.kind !== 'cash' && phone ? (
+      {e.kind !== 'cash' && cleanPhone(phone) ? (
         <Row style={{ flexWrap: 'nowrap', backgroundColor: th.brandSoft, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8 }}>
           <Icon name="message-circle" size={16} color={th.track} />
           <Text style={{ color: th.ink, fontSize: 14, flex: 1 }}>
@@ -113,6 +113,18 @@ function EntryEditor({ e, onChange, onRemove, multi }: { e: DraftEntry; onChange
             {newNumber ? <Text style={{ color: th.track, fontWeight: '600' }}>{`  ·  ${t('new_number')}`}</Text> : null}
           </Text>
         </Row>
+      ) : null}
+      {e.kind !== 'cash' && e.customerName.trim() && !cleanPhone(phone) && !e.noPhone && data.settings.askPhone !== false ? (
+        <View style={{ backgroundColor: th.card, borderRadius: 12, padding: 12, gap: 8 }}>
+          <Row style={{ flexWrap: 'nowrap' }}>
+            <Icon name="message-circle" size={16} color={th.track} />
+            <Text style={{ color: th.ink, fontSize: 15, fontWeight: '600', flex: 1 }}>{t('ask_phone_q').replace('{name}', e.customerName)}</Text>
+          </Row>
+          <Row style={{ flexWrap: 'nowrap' }}>
+            <Field label="" value={e.phone || ''} onChangeText={(s) => onChange({ ...e, phone: s.replace(/[^\d+ ]/g, '') })} keyboardType="phone-pad" placeholder="98450 12345" />
+            <Btn title={t('skip')} kind="quiet" onPress={() => onChange({ ...e, noPhone: true })} />
+          </Row>
+        </View>
       ) : null}
       <Pressable onPress={() => setOpen(!open)} hitSlop={8} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' }}>
         <Icon name={open ? 'chevron-down' : 'chevron-right'} size={17} color={th.accent} />

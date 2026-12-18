@@ -13,8 +13,13 @@ const MAX_MS = 29000; // Sarvam's REST API takes notes up to 30 s.
 const VOICE_PRESET = { ...RecordingPresets.HIGH_QUALITY, sampleRate: 16000, numberOfChannels: 1, bitRate: 48000, isMeteringEnabled: true };
 
 /** Entries the app is sure about: known customer, no warnings, high confidence. */
-export function isClear(d: Draft): boolean {
-  return d.engine === 'ai' && d.entries.length > 0 && d.entries.every((e) => e.confidence >= 0.85 && !e.warnings.length && !e.isNewCustomer && (e.customerId || e.kind === 'cash') && (e.total || e.paid));
+export function isClear(d: Draft, customers: Customer[] = [], askPhone = false): boolean {
+  const hasPhone = (e: Draft['entries'][number]) => {
+    if (!askPhone || e.kind === 'cash' || e.phone) return true;
+    const c = customers.find((x) => x.id === e.customerId);
+    return !!(c?.phone || c?.noPhone);
+  };
+  return d.engine === 'ai' && d.entries.length > 0 && d.entries.every((e) => e.confidence >= 0.85 && !e.warnings.length && !e.isNewCustomer && (e.customerId || e.kind === 'cash') && (e.total || e.paid) && hasPhone(e));
 }
 
 export function useVoice(opts: { hint?: Customer; onDraft: (d: Draft) => void; onAutoSaved: (txIds: string[]) => void }) {
@@ -28,7 +33,7 @@ export function useVoice(opts: { hint?: Customer; onDraft: (d: Draft) => void; o
   const stopping = useRef(false);
 
   const handleDraft = (d: Draft) => {
-    if (data.settings.autoSave && isClear(d)) {
+    if (data.settings.autoSave && isClear(d, data.customers, data.settings.askPhone !== false)) {
       const saved = commitDraft(d, d.entries);
       opts.onAutoSaved(saved.map((s) => s.id));
     } else opts.onDraft(d);

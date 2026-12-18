@@ -51,12 +51,16 @@ async function post(path: string, key: string, init: { body: any; json?: boolean
 }
 
 /** Names the speech model should listen for. Sarvam allows up to 50. */
+const COMMON_TERMS = ['chips', 'biscuit', 'packet', 'pack', 'bought', 'took', 'paid', 'balance', 'baaki', 'milk', 'bread', 'eggs', 'rice', 'sugar', 'oil', 'dal', 'atta', 'soap', 'shampoo', 'tea', 'coffee', 'cool drink', 'water', 'cigarette', 'GPay', 'PhonePe'];
+
 export function keyterms(customers: Customer[], products: Product[]): string[] {
   const out: string[] = [];
   const push = (s?: string) => s && s.trim() && !out.includes(s.trim()) && out.push(s.trim());
   // Most recent customers first: they are the most likely to be spoken about.
   [...customers].sort((a, b) => b.createdAt - a.createdAt).forEach((c) => { push(c.name); c.aliases.slice(0, 1).forEach(push); });
   products.forEach((p) => push(p.name));
+  // Everyday shop words, so short item names aren't misheard ("chips", not "ships").
+  COMMON_TERMS.forEach(push);
   return out.slice(0, 50);
 }
 
@@ -115,11 +119,13 @@ Rules:
 - items: what was taken, with qty, unit (kg, g, litre, packet, crate, dozen, piece, mora, plate, bottle, bag...), rate (price per unit) and amount (line total), using null when not said. Use the PRODUCTS list names and prices when an item matches.
 - total: value of goods given in this entry (0 for a pure payment). paid: money received now. balance_stated: the balance/baaki/udhaar amount if the speaker said one, else null. If only paid and balance are said, total = paid + balance.
 - Understand number words in every language: e.g. Kannada nooraivattu=150, innooru=200, aidu nooru=500, saavira=1000; Hindi dedh sau=150, dhai sau=250, pachchees=25, saadhe teen=3.5, sava=1.25; Malayalam nooru=100, anjuru=500, aayiram=1000, ara kilo=0.5 kg; Tamil nooru=100, aayiram=1000; Telugu vanda=100, veyyi=1000. "1.5k" = 1500. Amounts are rupees.
+- A TAB (khata/udhaar) is the default for a named customer: "Yohan bought chips for 20" with no payment mentioned, "Yohan owes me 20", "put 20 on Yohan's tab", "Yohan has to give 20", "20 udhaar likho", "khate mein likh do", "kodbeku", "tharanam" all mean type "credit" with total = that amount and paid = 0. Items can be empty when only an amount is said.
 - Words for paid: paid, kotru/kottaru/kottidare (kn), diya/diye/jama (hi), thannu/koduthu (ml), kuduthaanga (ta), ichharu/ichadu (te), gpay, phonepe, upi, cash. Words for still owed: baaki/bakki/balance/udhaar/credit/due/pending/kadan.
 - phone: the customer's mobile number if it is spoken (10 digits; it may be said digit by digit, in groups, with "double"/"triple", or in any language's number words), digits only. Else null. Never treat a phone number as an amount.
 - due_in_days if they say when it will be paid ("next week" = 7, "tomorrow" = 1, "monday" = days until Monday), else null.
 - note: anything else useful in short English (e.g. "will pay on Friday", "paid by GPay"). Else null.
 - confidence: 0 to 1, how sure you are this entry is exactly right. Lower it if the name, amounts or items were unclear.
+- Speech recognition often glues or splits words: "bought one pack of chips" can arrive as "bone pack of chips" or "bone chips", "two" as "to"/"too", "for" as "four", "ate" as "eight". Rebuild what the shopkeeper meant: item names are real shop goods (chips, biscuits, milk...), never leftovers of verbs or numbers. Keep qty, unit and price out of the item name.
 - Notes may have spelling mistakes, missing spaces or speech-recognition slips (paod = paid, balnce = balance, rs200 = ₹200, Raj for Raju). Read through them to what was meant.
 - If CURRENT CUSTOMER is given and no other name is said, the entry is for that customer.
 - Never invent amounts that were not said or that can't be computed from the PRODUCTS prices.

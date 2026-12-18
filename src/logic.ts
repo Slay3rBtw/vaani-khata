@@ -449,12 +449,12 @@ const PAID_WORDS = new Set(
   ['paid', 'pay', 'payed', 'gave', 'given', 'received', 'got', 'deposit', 'jama', 'diya', 'diye', 'di', 'de', 'diyaa', 'chukaya', 'kotta', 'kottaru', 'kotru', 'kottru', 'kottidare', 'kottiddare', 'kottu', 'kodthaare', 'koduthu', 'koduttu', 'koduthu', 'thannu', 'tannu', 'kuduthanga', 'kuduthaar', 'ichadu', 'ichharu', 'ichindi', 'icharu', 'advance', 'upi', 'gpay', 'phonepe', 'paytm', 'cash']
     .map(normName)
 );
-const DUE_WORDS = new Set(['balance', 'bal', 'baaki', 'baki', 'bakki', 'baakhi', 'udhaar', 'udhar', 'udaar', 'credit', 'due', 'pending', 'remaining', 'kadan', 'kadam', 'saala', 'baaki ide', 'baaky', 'bakhi'].map(normName));
+const DUE_WORDS = new Set(['owes', 'owe', 'owing', 'owed', 'tab', 'udhari', 'khate', 'khaate', 'khatey', 'account', 'likho', 'likh', 'likhdo', 'likhna', 'bareyiri', 'bari', 'baredu', 'ezhuthu', 'ezhuthiko', 'rasko', 'raayi', 'balance', 'bal', 'baaki', 'baki', 'bakki', 'baakhi', 'udhaar', 'udhar', 'udaar', 'credit', 'due', 'pending', 'remaining', 'kadan', 'kadam', 'saala', 'baaki ide', 'baaky', 'bakhi'].map(normName));
 const TOTAL_WORDS = new Set(['total', 'bill', 'worth', 'mottam', 'motha', 'kul', 'ottu', 'ellam', 'motham'].map(normName));
 const TOOK_WORDS = new Set(['took', 'take', 'bought', 'buy', 'liya', 'liye', 'le', 'gaya', 'thogondu', 'togondu', 'tagondru', 'thagondru', 'tagondaru', 'tagondu', 'thagondu', 'vangi', 'vaangi', 'vaangichu', 'eduthu', 'teesukunnadu', 'konnu', 'tegedukondu', 'kondu', 'kondhu'].map(normName));
 const RS_WORDS = new Set(['rs', 'rupees', 'rupee', 'rupaye', 'rupay', 'rupai', 'rupya', 'roopai', 'rupa', 'rupayi', 'inr'].map(normName));
-const UNITS = new Set(['kg', 'kilo', 'kilos', 'g', 'gram', 'grams', 'litre', 'liter', 'litres', 'l', 'ltr', 'packet', 'packets', 'pkt', 'crate', 'crates', 'box', 'boxes', 'dozen', 'piece', 'pieces', 'pcs', 'bottle', 'bottles', 'bag', 'bags', 'bundle', 'plate', 'plates', 'cup', 'cups', 'meter', 'metre', 'mora', 'muzhan', 'tin', 'can', 'tray', 'trays', 'sack'].map(normName));
-const FILLER = new Set(['and', 'aur', 'mattu', 'um', 'the', 'a', 'of', 'to', 'for', 'is', 'has', 'he', 'she', 'ne', 'ko', 'ka', 'ki', 'ke', 'se', 'hai', 'tha', 'avanu', 'avalu', 'ivanu', 'avaru', 'avan', 'aval', 'adu', 'ide', 'ittu', 'and', 'with', 'today', 'aaj', 'ivattu', 'innu', 'indru', 'eroju', 'ivatu', 'ivaga', 'now', 'abhi', 'also', 'bhi', 'u', 'mele', 'mela'].map(normName));
+const UNITS = new Set(['pack', 'packs', 'pkts', 'kg', 'kilo', 'kilos', 'g', 'gram', 'grams', 'litre', 'liter', 'litres', 'l', 'ltr', 'packet', 'packets', 'pkt', 'crate', 'crates', 'box', 'boxes', 'dozen', 'piece', 'pieces', 'pcs', 'bottle', 'bottles', 'bag', 'bags', 'bundle', 'plate', 'plates', 'cup', 'cups', 'meter', 'metre', 'mora', 'muzhan', 'tin', 'can', 'tray', 'trays', 'sack'].map(normName));
+const FILLER = new Set(['put', 'add', 'write', 'me', 'my', 'mere', 'mera', 'mein', 'on', 'in', 'pe', 'par', 'his', 'her', 'their', 'and', 'aur', 'mattu', 'um', 'the', 'a', 'of', 'to', 'for', 'is', 'has', 'he', 'she', 'ne', 'ko', 'ka', 'ki', 'ke', 'se', 'hai', 'tha', 'avanu', 'avalu', 'ivanu', 'avaru', 'avan', 'aval', 'adu', 'ide', 'ittu', 'and', 'with', 'today', 'aaj', 'ivattu', 'innu', 'indru', 'eroju', 'ivatu', 'ivaga', 'now', 'abhi', 'also', 'bhi', 'u', 'mele', 'mela'].map(normName));
 
 // Typing slips ("paod", "balnce", "rupess") should still count. Short words need the first and last
 // letters to match so "case" doesn't turn into "cash".
@@ -562,6 +562,8 @@ export interface ParseContext {
 
 /** Best-effort parse of one note into one entry, without any network. */
 export function offlineParse(text: string, ctx: ParseContext): DraftEntry[] {
+  // "has to give 20", "dena hai", "kodbeku" all mean the customer owes it.
+  text = text.replace(/\b(has|have|had|will|needs?) to (give|pay)\b|\b(dena|dene|deni) (hai|hain|he)\b|\b(kodbeku|kodabeku|kodbekagide|tharanam|tharanum|kodukkanum|kudukkanum|ivvali|ivvaali)\b/gi, ' owes ');
   const ph = extractPhone(text);
   const toks = tokenize(ph.rest);
   const used = new Set<number>();

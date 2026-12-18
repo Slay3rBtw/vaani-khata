@@ -1,7 +1,7 @@
 // Design system: calm neutrals, one brand green, red for money owed, line icons (Feather), generous spacing.
 import { Feather } from '@expo/vector-icons';
 import React, { createContext, useCallback, useContext, useRef, useState } from 'react';
-import { Animated, Pressable, StyleProp, StyleSheet, Text, TextInput, TextInputProps, TextStyle, useColorScheme, View, ViewStyle } from 'react-native';
+import { Alert, Animated, Platform, Pressable, StyleProp, StyleSheet, Text, TextInput, TextInputProps, TextStyle, useColorScheme, View, ViewStyle } from 'react-native';
 
 const light = {
   bg: '#FFFFFF',
@@ -260,3 +260,46 @@ const styles = StyleSheet.create({
   toastWrap: { position: 'absolute', left: 16, right: 16, bottom: 96, alignItems: 'center' },
   toast: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 16, paddingLeft: 16, paddingVertical: 8, minHeight: 52, width: '100%', maxWidth: 520 },
 });
+
+/** Ask before doing something that removes data. Uses the system dialog on phones. */
+export function confirmAction(title: string, message: string, okLabel: string, run: () => void, cancelLabel = 'Cancel') {
+  if (Platform.OS === 'web') {
+    if ((globalThis as any).confirm?.(`${title}\n\n${message}`)) run();
+    return;
+  }
+  Alert.alert(title, message, [
+    { text: cancelLabel, style: 'cancel' },
+    { text: okLabel, style: 'destructive', onPress: run },
+  ]);
+}
+
+/** Round tick box for "select" lists. */
+export function Check({ on, onPress, label }: { on: boolean; onPress: () => void; label?: string }) {
+  const t = useTheme();
+  return (
+    <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={label} onPress={onPress} hitSlop={8} style={{ width: 26, height: 26, borderRadius: 13, borderWidth: on ? 0 : 1.5, borderColor: t.faint, backgroundColor: on ? t.track : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+      {on ? <Feather name="check" size={16} color={t.trackInk} /> : null}
+    </Pressable>
+  );
+}
+
+/** Bar shown while picking items: count, Select all, and the destructive action. */
+export function SelectBar({ count, total, onAll, onDone, actions }: { count: number; total: number; onAll: () => void; onDone: () => void; actions: { label: string; icon: IconName; danger?: boolean; run: () => void }[] }) {
+  const t = useTheme();
+  return (
+    <View style={{ backgroundColor: t.card, borderRadius: 14, padding: 10, gap: 8 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <Pressable onPress={onAll} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+          <Check on={count === total && total > 0} onPress={onAll} label="Select all" />
+          <Text style={{ color: t.ink, fontWeight: '600', fontSize: 15 }}>{count === total && total > 0 ? `All ${total} selected` : count ? `${count} selected · Select all` : 'Select all'}</Text>
+        </Pressable>
+        <Pressable onPress={onDone} hitSlop={8}><Text style={{ color: t.accent, fontWeight: '600', fontSize: 15 }}>Done</Text></Pressable>
+      </View>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        {actions.map((a) => (
+          <Btn key={a.label} icon={a.icon} title={a.label} kind={a.danger ? 'danger' : 'quiet'} disabled={!count} onPress={a.run} style={{ flex: 1 }} />
+        ))}
+      </View>
+    </View>
+  );
+}

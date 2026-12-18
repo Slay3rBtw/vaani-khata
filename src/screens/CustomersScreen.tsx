@@ -8,7 +8,7 @@ import { LANGS } from '../i18n';
 import { balances, Customer, DAY, dayStart, daysOwed, Draft, fmtDate, itemsText, Lang, lastPayment, newId, rupees, statement, Txn, TxnKind } from '../logic';
 import { openWhatsApp, receiptText, reminderText, scheduleReminder, sharePdf, statementHtml, statementText } from '../share';
 import { useStore } from '../store';
-import { Avatar, Btn, Card, Chip, Field, H1, H2, Icon, IconBtn, P, Row, Segmented, useTheme, useToast } from '../ui';
+import { Avatar, Btn, Card, Check, Chip, confirmAction, Field, H1, H2, Icon, IconBtn, P, Row, Segmented, SelectBar, useTheme, useToast } from '../ui';
 
 type Sort = 'all' | 'owing' | 'oldest' | 'biggest';
 
@@ -24,7 +24,7 @@ function confirmDelete(msg: string, run: () => void) {
 }
 
 export default function CustomersScreen({ openId, setOpenId }: { openId: string | null; setOpenId: (id: string | null) => void }) {
-  const { data, t, update } = useStore();
+  const { data, t, update, undo } = useStore();
   const th = useTheme();
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<Sort>('owing');
@@ -42,6 +42,18 @@ export default function CustomersScreen({ openId, setOpenId }: { openId: string 
     else l.sort((a, b) => a.name.localeCompare(b.name));
     return l;
   }, [data, q, sort, bal]);
+
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const toast = useToast();
+  const toggle = (id: string) => setPicked((p) => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const removePicked = () => {
+    const ids = picked;
+    update((d) => ({ ...d, customers: d.customers.filter((c) => !ids.has(c.id)), txns: d.txns.filter((x) => !x.customerId || !ids.has(x.customerId)) }), 'delete customers');
+    setSelecting(false);
+    setPicked(new Set());
+    toast({ text: `${ids.size} removed`, tone: 'ok', action: { label: t('undo'), run: () => undo() } });
+  };
 
   const open = openId ? data.customers.find((c) => c.id === openId) : undefined;
   if (open) return <CustomerDetail c={open} onBack={() => setOpenId(null)} />;
@@ -70,13 +82,26 @@ export default function CustomersScreen({ openId, setOpenId }: { openId: string 
           </Row>
         </Card>
       ) : (
-        <Btn icon="user-plus" title={t('add_customer')} kind="quiet" onPress={() => setAdding(true)} style={{ alignSelf: 'flex-start' }} />
+        <Row style={{ justifyContent: 'space-between' }}>
+          <Btn icon="user-plus" title={t('add_customer')} kind="quiet" onPress={() => setAdding(true)} />
+          {list.length && !selecting ? <Btn title={t('select')} kind="ghost" onPress={() => { setSelecting(true); setPicked(new Set()); }} /> : null}
+        </Row>
       )}
+      {selecting ? (
+        <SelectBar
+          count={picked.size}
+          total={list.length}
+          onAll={() => setPicked(picked.size === list.length ? new Set() : new Set(list.map((c) => c.id)))}
+          onDone={() => setSelecting(false)}
+          actions={[{ label: t('remove_selected'), icon: 'trash-2', danger: true, run: () => confirmAction(t('confirm_remove').replace('{n}', String(picked.size)), t('confirm_remove_cust'), t('remove_selected'), removePicked) }]}
+        />
+      ) : null}
       {list.map((c) => {
         const b = bal.get(c.id) || 0;
         const days = b > 0 ? daysOwed(data, c.id) : 0;
         return (
-          <Pressable key={c.id} onPress={() => setOpenId(c.id)} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: th.line, opacity: pressed ? 0.6 : 1 })}>
+          <Pressable key={c.id} onPress={() => (selecting ? toggle(c.id) : setOpenId(c.id))} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: th.line, opacity: pressed ? 0.6 : 1 })}>
+            {selecting ? <Check on={picked.has(c.id)} onPress={() => toggle(c.id)} /> : null}
             <Avatar name={c.name} tone={b > 0 ? 'owe' : b < 0 ? 'adv' : 'plain'} />
             <View style={{ flex: 1 }}>
               <Text style={{ color: th.ink, fontSize: 16, fontWeight: '600' }}>{c.name}</Text>

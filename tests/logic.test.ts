@@ -149,3 +149,14 @@ test('talk-back fills a missing price from the bill total', async () => {
   assert.equal(f.total, 350);
   assert.equal(f.items[1].amount, 230);
 });
+
+test('tab phrases put the amount on the customer', () => {
+  for (const [s, name, amt] of [['Yohan owes me 20', 'Yohan', 20], ['Yohan bought one pack of chips for 20', 'Yohan', 20], ['put 50 on Raju tab', 'Raju', 50], ['Raju 30 udhaar likho', 'Raju', 30], ['Fatima ke khate mein 40 likho', 'Fatima', 40], ['Yohan has to give 20', 'Yohan', 20]] as const) {
+    const [e] = offlineParse(s, ctx);
+    assert.equal(e.customerName, name, s);
+    assert.equal(e.kind, 'credit', s);
+    assert.equal(e.total, amt, s);
+    assert.equal(e.paid, 0, s);
+  }
+  assert.equal(offlineParse('Yohan bought one pack of chips for 20', ctx)[0].items[0].name, 'chips');
+});
