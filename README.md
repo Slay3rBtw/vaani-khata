@@ -41,6 +41,10 @@ updates Raju's running balance, reads it back aloud, and offers a WhatsApp recei
 - Speak straight into a customer's khata from their page: no need to say the name.
 - Forgives slips: “paod 200”, “300 balnce”, “500 rupess” and misheard names still work.
 - Optional: save entries the app is sure about without asking (Settings), with Undo.
+- **Shop mode (hands-free):** leave the phone on the counter with the app open. It listens, cuts speech into
+  clips by voice level, and the AI keeps only khata talk (credit, payments, cash sales) in “To check”.
+  Ordinary conversation is thrown away, audio included. An optional start word (e.g. “khata”) in Settings
+  makes it stricter and saves Sarvam credits. It works while the app is open on screen, not in the background.
 - “Type instead” for noisy places.
 - Customers with running balance, days owed, last payment, credit limit warning, other names (aliases).
 - Every entry: goods given, payment received or cash sale, items with qty/unit/amount, notes, the original

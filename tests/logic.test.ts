@@ -86,3 +86,11 @@ test('typos are forgiven', () => {
   assert.equal(d.paid, 0);
   assert.equal(d.total, 240);
 });
+
+test('trigger word', async () => {
+  const { hasTrigger } = await import('../src/logic.ts');
+  assert.equal(hasTrigger('Khata, Raju 200 kotru', 'khata'), true);
+  assert.equal(hasTrigger('ಖಾತಾ ರಾಜು ಇನ್ನೂರು', 'khata'), true);
+  assert.equal(hasTrigger('how much is rice today', 'khata'), false);
+  assert.equal(hasTrigger('anything', ''), true);
+});

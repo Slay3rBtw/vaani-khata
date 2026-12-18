@@ -66,6 +66,8 @@ export interface VoiceNote {
   speechLang: SpeechLang;
   status: 'pending' | 'working' | 'failed';
   error?: string;
+  /** Captured by Shop mode: may be ordinary chatter, so it is dropped unless it is clearly a khata entry. */
+  handsFree?: boolean;
 }
 
 /** What the AI (or the offline parser) thinks one entry is, before the shopkeeper confirms it. */
@@ -105,6 +107,8 @@ export interface Settings {
   llmModel: string;
   speakBack: boolean;
   autoSave: boolean; // save high-confidence entries without asking
+  /** Shop mode: only keep clips that start with this word (empty = keep any khata talk). */
+  triggerWord: string;
   onboarded: boolean;
 }
 
@@ -129,6 +133,7 @@ export const defaultSettings: Settings = {
   llmModel: 'sarvam-105b',
   speakBack: true,
   autoSave: false,
+  triggerWord: '',
   onboarded: false,
 };
 
@@ -703,4 +708,11 @@ export function itemsShort(items: Item[], max = 2): string {
   const named = items.filter((i) => i.name && i.name.trim());
   const parts = named.slice(0, max).map((i) => [i.qty != null ? (Number.isInteger(i.qty) ? String(i.qty) : String(round2(i.qty))) : '', i.unit && !i.name.toLowerCase().includes(i.unit.toLowerCase()) ? i.unit : '', i.name].filter(Boolean).join(' '));
   return parts.join(', ') + (named.length > max ? ` +${named.length - max}` : '');
+}
+
+/** Does the transcript contain the trigger word (any script, small slips allowed)? */
+export function hasTrigger(transcript: string, word: string): boolean {
+  const w = normName(word);
+  if (!w) return true;
+  return normName(transcript).split(' ').some((t) => t === w || (w.length >= 4 && levenshtein(t, w) <= 1));
 }

@@ -13,6 +13,7 @@ type Dict = Record<string, string>;
 
 // UI words. English is the fallback for anything missing.
 const en: Dict = {
+  shop_mode: 'Shop mode · hands-free', shop_mode_hint: 'Put the phone on the counter with this screen open. It listens and keeps only khata talk for you to check. Other talk is deleted.', shop_listening: 'Listening for khata…', shop_hearing: 'Hearing speech…', stop: 'Stop', heard_n: 'heard', found_n: 'entries found', trigger_word: 'Start word (optional)', trigger_hint: 'Only keep notes that start with this word, for example “khata”. Saves credits and avoids mistakes.', start_with: 'Start each note with',
   voice_note: 'Voice note', now_owes: 'now owes', change_details: 'Change details', save_auto: 'Save clear entries without asking', save_auto_hint: 'Entries the app is sure about are saved straight away. You can still undo.', speak_for: 'Speak for', heard: 'Heard', tap_play: 'Tap ▶ to hear the note again', advance_now: 'advance now', settled_now: 'all settled now',
   tab_home: 'Home', tab_customers: 'Customers', tab_reports: 'Reports', tab_settings: 'Settings',
   tap_to_speak: 'Tap and speak', listening: 'Listening… tap to finish', reading: 'Reading your note…',
@@ -33,6 +34,7 @@ const en: Dict = {
 };
 
 const hi: Dict = {
+  shop_mode: 'दुकान मोड · बिना हाथ लगाए', shop_mode_hint: 'फ़ोन काउंटर पर रखें और यह स्क्रीन खुली रखें। यह सुनता है और सिर्फ़ खाते की बात जाँच के लिए रखता है। बाकी बातें मिटा दी जाती हैं।', shop_listening: 'खाते की बात सुन रहा है…', shop_hearing: 'आवाज़ सुन रहा है…', stop: 'रोकें', heard_n: 'सुने', found_n: 'एंट्री मिलीं', start_with: 'हर नोट इससे शुरू करें',
   voice_note: 'वॉइस नोट', now_owes: 'पर अब बाकी', change_details: 'बदलाव करें', save_auto: 'साफ़ एंट्री बिना पूछे सेव करें', save_auto_hint: 'जिन एंट्री पर ऐप को पक्का भरोसा है, वे सीधे सेव होंगी। फिर भी वापस ले सकते हैं।', speak_for: 'के लिए बोलें', heard: 'सुना', advance_now: 'अब एडवांस', settled_now: 'हिसाब साफ़',
   tab_home: 'होम', tab_customers: 'ग्राहक', tab_reports: 'रिपोर्ट', tab_settings: 'सेटिंग',
   tap_to_speak: 'दबाएँ और बोलें', listening: 'सुन रहा है… रुकने के लिए दबाएँ', reading: 'आपकी बात पढ़ रहा है…',
@@ -53,6 +55,7 @@ const hi: Dict = {
 };
 
 const kn: Dict = {
+  shop_mode: 'ಅಂಗಡಿ ಮೋಡ್ · ಕೈ ಬೇಡ', shop_mode_hint: 'ಫೋನ್ ಅನ್ನು ಕೌಂಟರ್ ಮೇಲೆ ಇಟ್ಟು ಈ ಪರದೆ ತೆರೆದಿಡಿ. ಇದು ಕೇಳಿ ಖಾತೆ ಮಾತನ್ನು ಮಾತ್ರ ಪರಿಶೀಲನೆಗೆ ಇಡುತ್ತದೆ. ಬೇರೆ ಮಾತು ಅಳಿಸಲಾಗುತ್ತದೆ.', shop_listening: 'ಖಾತೆ ಮಾತು ಕೇಳುತ್ತಿದೆ…', shop_hearing: 'ಮಾತು ಕೇಳುತ್ತಿದೆ…', stop: 'ನಿಲ್ಲಿಸಿ', heard_n: 'ಕೇಳಿದ್ದು', found_n: 'ಎಂಟ್ರಿ ಸಿಕ್ಕಿದೆ', start_with: 'ಪ್ರತಿ ನೋಟ್ ಇದರಿಂದ ಶುರು ಮಾಡಿ',
   voice_note: 'ವಾಯ್ಸ್ ನೋಟ್', now_owes: 'ಈಗ ಬಾಕಿ', change_details: 'ಬದಲಿಸಿ', save_auto: 'ಖಚಿತ ಎಂಟ್ರಿಗಳನ್ನು ಕೇಳದೆ ಉಳಿಸು', save_auto_hint: 'ಆ್ಯಪ್‌ಗೆ ಖಚಿತವಿರುವ ಎಂಟ್ರಿಗಳು ನೇರವಾಗಿ ಉಳಿಯುತ್ತವೆ. ಹಿಂದಕ್ಕೆ ತೆಗೆಯಬಹುದು.', speak_for: 'ಗಾಗಿ ಮಾತನಾಡಿ', heard: 'ಕೇಳಿದ್ದು', advance_now: 'ಈಗ ಮುಂಗಡ', settled_now: 'ಚುಕ್ತಾ ಆಯಿತು',
   tab_home: 'ಮುಖಪುಟ', tab_customers: 'ಗ್ರಾಹಕರು', tab_reports: 'ವರದಿ', tab_settings: 'ಸೆಟ್ಟಿಂಗ್',
   tap_to_speak: 'ಒತ್ತಿ ಮಾತನಾಡಿ', listening: 'ಕೇಳುತ್ತಿದೆ… ಮುಗಿಸಲು ಒತ್ತಿ', reading: 'ನಿಮ್ಮ ಮಾತು ಓದುತ್ತಿದೆ…',
@@ -73,6 +76,7 @@ const kn: Dict = {
 };
 
 const ml: Dict = {
+  shop_mode: 'കട മോഡ് · കൈ വേണ്ട', shop_mode_hint: 'ഫോൺ കൗണ്ടറിൽ വെച്ച് ഈ സ്ക്രീൻ തുറന്നിടൂ. ഇത് കേട്ട് കണക്കിന്റെ സംസാരം മാത്രം പരിശോധനയ്ക്കായി സൂക്ഷിക്കും. മറ്റുള്ളവ മായ്ക്കും.', shop_listening: 'കണക്ക് കേൾക്കുന്നു…', shop_hearing: 'സംസാരം കേൾക്കുന്നു…', stop: 'നിർത്തൂ', heard_n: 'കേട്ടത്', found_n: 'എൻട്രികൾ കിട്ടി', start_with: 'ഓരോ കുറിപ്പും ഇതിൽ തുടങ്ങൂ',
   voice_note: 'വോയ്സ് നോട്ട്', now_owes: 'ഇപ്പോൾ ബാക്കി', change_details: 'മാറ്റം വരുത്തൂ', save_auto: 'ഉറപ്പുള്ള എൻട്രികൾ ചോദിക്കാതെ സേവ് ചെയ്യൂ', save_auto_hint: 'ആപ്പിന് ഉറപ്പുള്ളവ നേരിട്ട് സേവ് ആകും. തിരികെ എടുക്കാം.', speak_for: 'നായി പറയൂ', heard: 'കേട്ടത്', advance_now: 'ഇപ്പോൾ അഡ്വാൻസ്', settled_now: 'കണക്ക് തീർന്നു',
   tab_home: 'ഹോം', tab_customers: 'ഇടപാടുകാർ', tab_reports: 'റിപ്പോർട്ട്', tab_settings: 'സെറ്റിംഗ്സ്',
   tap_to_speak: 'അമർത്തി സംസാരിക്കൂ', listening: 'കേൾക്കുന്നു… നിർത്താൻ അമർത്തൂ', reading: 'നിങ്ങളുടെ കുറിപ്പ് വായിക്കുന്നു…',
@@ -93,6 +97,7 @@ const ml: Dict = {
 };
 
 const ta: Dict = {
+  shop_mode: 'கடை முறை · கை தேவையில்லை', shop_mode_hint: 'போனை கவுண்டரில் வைத்து இந்தத் திரையைத் திறந்து வையுங்கள். இது கேட்டு கணக்குப் பேச்சை மட்டும் சரிபார்க்க வைக்கும். மற்றவை நீக்கப்படும்.', shop_listening: 'கணக்குப் பேச்சைக் கேட்கிறது…', shop_hearing: 'பேச்சு கேட்கிறது…', stop: 'நிறுத்து', heard_n: 'கேட்டவை', found_n: 'பதிவுகள் கிடைத்தன', start_with: 'ஒவ்வொரு குறிப்பையும் இதில் தொடங்குங்கள்',
   voice_note: 'குரல் குறிப்பு', now_owes: 'இப்போது பாக்கி', change_details: 'மாற்று', save_auto: 'உறுதியான பதிவுகளைக் கேட்காமல் சேமி', save_auto_hint: 'செயலிக்கு உறுதியானவை நேரடியாகச் சேமிக்கப்படும். திரும்பப் பெறலாம்.', speak_for: 'க்காகப் பேசு', heard: 'கேட்டது', advance_now: 'இப்போது முன்பணம்', settled_now: 'கணக்கு தீர்ந்தது',
   tab_home: 'முகப்பு', tab_customers: 'வாடிக்கையாளர்', tab_reports: 'அறிக்கை', tab_settings: 'அமைப்பு',
   tap_to_speak: 'அழுத்திப் பேசுங்கள்', listening: 'கேட்கிறது… முடிக்க அழுத்துங்கள்', reading: 'உங்கள் குறிப்பைப் படிக்கிறது…',
@@ -113,6 +118,7 @@ const ta: Dict = {
 };
 
 const te: Dict = {
+  shop_mode: 'దుకాణం మోడ్ · చేతులు అక్కర్లేదు', shop_mode_hint: 'ఫోన్‌ను కౌంటర్‌పై పెట్టి ఈ స్క్రీన్ తెరిచి ఉంచండి. ఇది విని ఖాతా మాటలను మాత్రమే చూడటానికి ఉంచుతుంది. మిగతావి తొలగిస్తుంది.', shop_listening: 'ఖాతా మాటలు వింటోంది…', shop_hearing: 'మాట వింటోంది…', stop: 'ఆపు', heard_n: 'విన్నవి', found_n: 'ఎంట్రీలు దొరికాయి', start_with: 'ప్రతి నోట్‌ను దీనితో మొదలుపెట్టండి',
   voice_note: 'వాయిస్ నోట్', now_owes: 'ఇప్పుడు బాకీ', change_details: 'మార్చు', save_auto: 'ఖచ్చితమైన ఎంట్రీలను అడగకుండా సేవ్ చేయి', save_auto_hint: 'యాప్‌కు ఖచ్చితంగా తెలిసినవి నేరుగా సేవ్ అవుతాయి. వెనక్కి తీసుకోవచ్చు.', speak_for: 'కోసం మాట్లాడండి', heard: 'విన్నది', advance_now: 'ఇప్పుడు అడ్వాన్స్', settled_now: 'బాకీ తీరింది',
   tab_home: 'హోమ్', tab_customers: 'కస్టమర్లు', tab_reports: 'రిపోర్ట్', tab_settings: 'సెట్టింగ్స్',
   tap_to_speak: 'నొక్కి మాట్లాడండి', listening: 'వింటోంది… ఆపడానికి నొక్కండి', reading: 'మీ మాట చదువుతోంది…',

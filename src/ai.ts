@@ -126,6 +126,8 @@ Rules:
 Reply with only a JSON object of this shape:
 {"entries":[{"customer_id":string|null,"customer_name":string,"type":"credit"|"payment"|"cash","items":[{"name":string,"qty":number|null,"unit":string|null,"rate":number|null,"amount":number|null}],"total":number,"paid":number,"balance_stated":number|null,"due_in_days":number|null,"note":string|null,"confidence":number}]}`;
 
+const HANDS_FREE = `\n\nHANDS-FREE CLIP: this was picked up by an always-on microphone in the shop. It may be ordinary conversation, bargaining, a phone call or the radio. Only return an entry if the speech clearly records a sale on credit, money received, or a cash sale for the khata (for example the shopkeeper telling the phone "Raju 200 kotru"). Questions like "how much is rice?" or prices being discussed are NOT entries. If unsure, return {"entries": []}.`;
+
 function contextBlock(d: AppData): string {
   const bal = balances(d);
   const cust = d.customers
@@ -144,13 +146,13 @@ function parseJson(s: string): any {
   return JSON.parse(cleaned.slice(a, b + 1));
 }
 
-export async function extract(key: string, model: string, d: AppData, transcript: string, hint?: Customer): Promise<DraftEntry[]> {
+export async function extract(key: string, model: string, d: AppData, transcript: string, hint?: Customer, handsFree = false): Promise<DraftEntry[]> {
   if (!key) throw new AiError('No Sarvam API key.', 'nokey');
   const body: any = {
     model: model || 'sarvam-105b',
     messages: [
       { role: 'system', content: SYSTEM },
-      { role: 'user', content: contextBlock(d) + (hint ? `\n\nCURRENT CUSTOMER: ${hint.id} | ${hint.name}` : '') + '\n\nNOTE:\n' + transcript },
+      { role: 'user', content: contextBlock(d) + (hint ? `\n\nCURRENT CUSTOMER: ${hint.id} | ${hint.name}` : '') + (handsFree ? HANDS_FREE : '') + '\n\nNOTE:\n' + transcript },
     ],
     temperature: 0.1,
     max_tokens: 2500,

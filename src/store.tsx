@@ -4,7 +4,8 @@ import * as SecureStore from 'expo-secure-store';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { AiError, extract, keyterms, transcribe } from './ai';
-import { AppData, Customer, defaultSettings, Draft, DraftEntry, emptyData, Lang, newId, offlineParse, Settings, Txn, VoiceNote } from './logic';
+import { File } from 'expo-file-system';
+import { AppData, Customer, hasTrigger, defaultSettings, Draft, DraftEntry, emptyData, Lang, newId, offlineParse, Settings, Txn, VoiceNote } from './logic';
 import { tr } from './i18n';
 
 const KEY = 'vaanikhata.data.v1';
@@ -125,14 +126,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setStatus('working');
         const d = dataRef.current;
         const { transcript, language } = await transcribe(keyRef.current, { uri: note.uri }, note.speechLang, keyterms(d.customers, d.products));
+        const drop = () => {
+          quiet((x) => ({ ...x, notes: x.notes.filter((n) => n.id !== note.id) }));
+          if (Platform.OS !== 'web') try { new File(note.uri).delete(); } catch {}
+          return null;
+        };
+        if (note.handsFree && (!transcript || !hasTrigger(transcript, d.settings.triggerWord))) return drop();
         if (!transcript) throw new AiError('Could not hear anything in that note. Try again a little closer to the phone.', 'bad');
         let entries: DraftEntry[];
         let engine: Draft['engine'] = 'ai';
         try {
-          entries = await extract(keyRef.current, d.settings.llmModel, dataRef.current, transcript, hint);
-          if (!entries.length) throw new Error('empty');
+          entries = await extract(keyRef.current, d.settings.llmModel, dataRef.current, transcript, hint, note.handsFree);
+          if (!entries.length) {
+            if (note.handsFree) return drop(); // just shop talk
+            throw new Error('empty');
+          }
         } catch (e) {
           if (e instanceof AiError && e.kind === 'offline') throw e;
+          if (note.handsFree) throw e;
           engine = 'offline';
           entries = offlineParse(transcript, { customers: d.customers, products: d.products });
           if (hint) entries = entries.map((e) => (e.customerId ? e : { ...e, customerId: hint.id, customerName: hint.name, isNewCustomer: false, warnings: e.warnings.filter((w) => w !== 'no_customer') }));

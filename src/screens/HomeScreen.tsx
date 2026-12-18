@@ -11,6 +11,7 @@ import { openWhatsApp, receiptText } from '../share';
 import { useStore } from '../store';
 import { Btn, Card, Field, H2, P, Row, useTheme, useToast } from '../ui';
 import { useVoice } from '../useVoice';
+import { useShopMode } from '../useShopMode';
 
 /** One ledger line: ▶ replay (for voice entries), a plain-language title, time and the change in balance. */
 export function EntryRow({ x, onPress, balance, withDate }: { x: Txn; onPress?: () => void; balance?: number; withDate?: boolean }) {
@@ -86,6 +87,8 @@ export default function HomeScreen({ openCustomer }: { openCustomer: (id: string
   const [text, setText] = useState('');
   const after = useAfterSave();
   const voice = useVoice({ onDraft: setDraft, onAutoSaved: after.onSaved });
+  // Hands-free drafts wait in "To check" instead of popping up while the shopkeeper is busy.
+  const shop = useShopMode(() => {});
 
   const submitText = async () => {
     if (!text.trim()) return;
@@ -121,6 +124,17 @@ export default function HomeScreen({ openCustomer }: { openCustomer: (id: string
           <Text style={{ color: th.sub, marginTop: 2 }}>{t('today')}: {t('sales')} {rupees(today.sales)} · {t('collected')} {rupees(today.collected)}</Text>
         </View>
 
+        {shop.on ? (
+          <Card style={{ backgroundColor: th.track, gap: 10, paddingVertical: 20 }}>
+            <Text style={{ color: '#fff', fontSize: 22, fontWeight: '900' }}>{shop.hearing ? '🗣 ' + t('shop_hearing') : '👂 ' + t('shop_listening')}</Text>
+            <View style={{ height: 10, borderRadius: 5, backgroundColor: 'rgba(255,255,255,0.25)', overflow: 'hidden' }}>
+              <View style={{ height: 10, width: `${Math.round(shop.level * 100)}%`, backgroundColor: shop.hearing ? th.saffron : '#fff' }} />
+            </View>
+            <Text style={{ color: '#fff', opacity: 0.92 }}>{shop.heardClips} {t('heard_n')} · {shop.found} {t('found_n')}{data.settings.triggerWord ? ` · ${t('start_with')} “${data.settings.triggerWord}”` : ''}</Text>
+            {shop.error ? <Text style={{ color: '#fff' }}>⚠ {shop.error}</Text> : null}
+            <Btn title={'■ ' + t('stop')} kind="quiet" onPress={shop.stop} />
+          </Card>
+        ) : (
         <View style={{ alignItems: 'center', paddingVertical: 6, gap: 10 }}>
           <MicButton recording={voice.recording} working={voice.working} level={voice.level} onPress={voice.toggle} label={voice.recording ? t('listening') : t('tap_to_speak')} />
           <Text style={{ color: th.ink, fontSize: 21, fontWeight: '800', textAlign: 'center' }}>
@@ -138,7 +152,14 @@ export default function HomeScreen({ openCustomer }: { openCustomer: (id: string
               <Btn title={t('check_save')} onPress={submitText} disabled={!text.trim() || voice.working} />
             </View>
           ) : null}
+          {idle && !typing ? (
+            <Pressable onPress={() => (apiKey ? shop.start() : toast({ text: 'Add your Sarvam AI key in Settings first.', tone: 'warn' }))} style={{ borderWidth: 1.5, borderColor: th.line, borderRadius: 14, padding: 12, width: '100%' }}>
+              <Text style={{ color: th.ink, fontWeight: '800', fontSize: 16 }}>👂 {t('shop_mode')}</Text>
+              <Text style={{ color: th.sub, fontSize: 13 }}>{t('shop_mode_hint')}</Text>
+            </Pressable>
+          ) : null}
         </View>
+        )}
 
         {after.card}
 
