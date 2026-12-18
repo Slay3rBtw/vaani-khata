@@ -677,17 +677,25 @@ export interface AiEntry {
 const num = (x: unknown): number | null => (typeof x === 'number' && isFinite(x) ? x : typeof x === 'string' && x.trim() && isFinite(Number(x)) ? Number(x) : null);
 
 /** Check the AI's answer against the real customer list and fix up the numbers. */
-export function draftFromAi(e: AiEntry, ctx: ParseContext, now = Date.now()): DraftEntry {
+export function draftFromAi(e: AiEntry, ctx: ParseContext, now = Date.now(), exactNames = false): DraftEntry {
   const spokenName = (e.customer_name || '').trim();
   let c = e.customer_id ? ctx.customers.find((x) => x.id === e.customer_id) : undefined;
   const warnings: string[] = [];
-  if (c && spokenName && similarity(spokenName, c.name) < 0.5 && !c.aliases.some((a) => similarity(spokenName, a) >= 0.72)) {
+  if (exactNames) {
+    // A name the shopkeeper corrected: only an exact (same-sounding spelling) match counts, never a near one.
+    c = spokenName ? findExact(ctx.customers, spokenName) : c;
+  } else if (c && spokenName && similarity(spokenName, c.name) < 0.5 && !c.aliases.some((a) => similarity(spokenName, a) >= 0.72)) {
     // The model picked an id whose name doesn't sound like what was said. Trust the sound.
     const m = matchCustomer(ctx.customers, spokenName);
     c = m?.customer;
     if (!c) warnings.push('check_customer');
   }
-  if (!c && spokenName) c = matchCustomer(ctx.customers, spokenName)?.customer;
+  if (!c && spokenName && !exactNames) {
+    const m = matchCustomer(ctx.customers, spokenName);
+    c = m?.customer;
+    // A near match ("Yohan" heard, "Johan" in the list) might be a different person: ask to check.
+    if (m && m.score < 0.88 && !findExact(ctx.customers, spokenName)) warnings.push('check_customer');
+  }
   const items: Item[] = (e.items || [])
     .filter((i) => i && i.name)
     .map((i) => {
@@ -778,7 +786,7 @@ export function nextAsk(e: DraftEntry, customers: Customer[], asked: Set<AskFiel
   // No bill total, or some item has no price: ask for the bill total.
   if (e.kind === 'credit' && !asked.has('total') && (!e.total || e.items.some((i) => i.name.trim() && !i.amount))) return 'total';
   if (e.kind === 'payment' && !e.paid && !asked.has('paid')) return 'paid';
-  if (askPhone && e.kind !== 'cash' && e.customerName.trim() && !asked.has('phone')) {
+  if (askPhone && e.kind !== 'cash' && e.customerName.trim() && !asked.has('phone') && !e.noPhone) {
     const c = e.customerId ? customers.find((x) => x.id === e.customerId) : undefined;
     if (!cleanPhone(e.phone) && !cleanPhone(c?.phone) && !c?.noPhone) return 'phone';
   }
@@ -846,4 +854,46 @@ export function applyAnswer(e: DraftEntry, field: AskField, text: string, custom
   const again = matchCustomer(customers, name);
   if (again && again.score >= 0.8) return { ...e, customerId: again.customer.id, customerName: again.customer.name, isNewCustomer: false, warnings: e.warnings.filter((w) => w !== 'no_customer') };
   return { ...e, customerId: null, customerName: name, isNewCustomer: true, warnings: e.warnings.filter((w) => w !== 'no_customer') };
+}
+
+
+/** A customer whose name or other name is this name (honorifics aside), not just a similar one. */
+export function findExact(customers: Customer[], name: string): Customer | undefined {
+  const n = normName(stripHonorifics(name));
+  if (!n) return undefined;
+  return customers.find((c) => [c.name, ...c.aliases].some((x) => normName(stripHonorifics(x)) === n));
+}
+
+const titleCase = (w: string) => (/^[a-z]/.test(w) ? w[0].toUpperCase() + w.slice(1) : w);
+
+/**
+ * Spoken name corrections: "it's Yohan not Johan", "no, the name is Yohan", "Yohan, not Johan",
+ * "not Johan, Yohan", "naam Yohan hai". Returns the right name (and the wrong one if said).
+ */
+export function nameFix(text: string): { right: string; wrong?: string } | null {
+  const t = ' ' + text.replace(/[.,!?।"“”]/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
+  const W = "([\\p{L}\\p{M}][\\p{L}\\p{M}']*)";
+  const skip = new Set(['the', 'his', 'her', 'name', 'it', 'its', 'is', 'not', 'no', 'yes', 'customer', 'naam', 'hai', 'nahi', 'wrong', 'correct', 'spelled', 'spelling', 'and', 'but', 'a']);
+  const ok = (w?: string) => !!w && !skip.has(w.toLowerCase()) && !/^\d/.test(w) && numWord(normName(w)) == null && !isKeyword(normName(w));
+  const tries: [RegExp, (m: RegExpMatchArray) => { right: string; wrong?: string }][] = [
+    [new RegExp(`\\bnot ${W}\\s+(?:it'?s |its |it is |but |the name is |name is )?${W}\\s`, 'iu'), (m) => ({ wrong: m[1], right: m[2] })],
+    [new RegExp(`\\b(?:name is|name's|it'?s|its|it is|call (?:him|her)|naam|hesaru|peru|per|peyar)\\s+${W}(?:\\s+(?:hai|ide|aanu|anu))?(?:\\s+(?:not|nahi|alla|illa|kaadu)\\s+${W})?`, 'iu'), (m) => ({ right: m[1], wrong: m[2] })],
+    [new RegExp(`\\s${W}\\s+(?:not|nahi|alla|illa|kaadu)\\s+${W}\\s`, 'iu'), (m) => (ok(m[2]) ? { right: m[1], wrong: m[2] } : { right: '' })],
+  ];
+  for (const [re, f] of tries) {
+    for (const m of t.matchAll(new RegExp(re.source, re.flags + 'g'))) {
+      const r = f(m);
+      if (ok(r.right)) return { right: titleCase(r.right), wrong: ok(r.wrong) ? r.wrong : undefined };
+    }
+  }
+  return null;
+}
+
+/** Point an entry at the corrected name: an exact existing customer, or a new one spelled as said. */
+export function renameEntry(e: DraftEntry, name: string, customers: Customer[]): DraftEntry {
+  const c = findExact(customers, name);
+  const clean = e.warnings.filter((w) => w !== 'no_customer' && w !== 'check_customer');
+  return c
+    ? { ...e, customerId: c.id, customerName: c.name, isNewCustomer: false, warnings: clean, confidence: Math.max(e.confidence, 0.9) }
+    : { ...e, customerId: null, customerName: name, isNewCustomer: true, warnings: clean, confidence: Math.max(e.confidence, 0.9) };
 }

@@ -160,3 +160,26 @@ test('tab phrases put the amount on the customer', () => {
   }
   assert.equal(offlineParse('Yohan bought one pack of chips for 20', ctx)[0].items[0].name, 'chips');
 });
+
+test('spoken name corrections', async () => {
+  const { nameFix, renameEntry, draftFromAi } = await import('../src/logic.ts');
+  assert.deepEqual(nameFix("no, the name is wrong, it's Yohan not Johan"), { right: 'Yohan', wrong: 'Johan' });
+  assert.deepEqual(nameFix('not Johan, Yohan'), { right: 'Yohan', wrong: 'Johan' });
+  assert.equal(nameFix('No it is wrong. Name is Yohan.')?.right, 'Yohan');
+  assert.equal(nameFix('Raju took 3 crates not 4'), null);
+  assert.equal(nameFix('paid 300 not 200'), null);
+  const custs = [...d.customers, { id: 'j1', name: 'Johan', aliases: [], createdAt: 0 }];
+  const e = { customerId: 'j1', customerName: 'Johan', isNewCustomer: false, kind: 'credit' as const, items: [], total: 20, paid: 0, confidence: 0.8, warnings: [] };
+  const r = renameEntry(e, 'Yohan', custs);
+  assert.equal(r.customerId, null);
+  assert.equal(r.customerName, 'Yohan');
+  assert.equal(r.isNewCustomer, true);
+  assert.equal(renameEntry(e, 'raju', custs).customerId, raju.id);
+  // A corrected name never snaps to a similar listed one.
+  const ctx2 = { customers: custs, products: d.products };
+  assert.equal(draftFromAi({ customer_id: null, customer_name: 'Yohan', type: 'credit', total: 20, paid: 0 }, ctx2, Date.now(), true).customerId, null);
+  // A normal reading still matches, but asks to check a near miss.
+  const n = draftFromAi({ customer_id: null, customer_name: 'Yohan', type: 'credit', total: 20, paid: 0 }, ctx2);
+  assert.equal(n.customerId, 'j1');
+  assert.ok(n.warnings.includes('check_customer'));
+});

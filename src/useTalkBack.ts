@@ -6,9 +6,9 @@
 import { RecordingPresets, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
 import * as Speech from 'expo-speech';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { extract, keyterms, transcribe } from './ai';
+import { correct, keyterms, transcribe } from './ai';
 import { LANGS, sayAmounts, talk, titleFor } from './i18n';
-import { applyAnswer, AskField, balanceOf, cleanPhone, delta, DraftEntry, nextAsk, round2, rupees, yesNo } from './logic';
+import { applyAnswer, AskField, balanceOf, cleanPhone, delta, DraftEntry, nameFix, nextAsk, normName, renameEntry, round2, rupees, similarity, yesNo } from './logic';
 import { claimMic, releaseMic, SR, srAvailable } from './sr';
 import { useStore } from './store';
 
@@ -196,28 +196,44 @@ export function useTalkBack(opts: {
           ref.current.onSave(es);
           return;
         }
-        let change = ans[0];
+        let change = ans;
         if (yn === 'no' || yn === 'skip') {
           const c = await ask(talk(L(), 'ask_change'), my);
           if (!alive()) return;
           if (!c.length || yesNo(c[0])) { await say(talk(L(), 'ok_screen'), my); break; }
-          change = c[0];
+          change = c;
         }
-        // 3. A spoken correction: re-read the whole note with it (one small Sarvam call).
-        if (!key) { await say(talk(L(), 'ok_screen'), my); break; }
-        setState('thinking');
-        setLine(change);
-        const same = es.length && es.every((x) => x.customerId && x.customerId === es[0].customerId);
-        const hint = same ? d.customers.find((c) => c.id === es[0].customerId) : undefined;
-        const prev = es;
-        const next = await extract(key, d.settings.llmModel, d, `${ref.current.transcript}\nCorrection from the shopkeeper: ${change}`, hint).catch(() => [] as DraftEntry[]);
-        if (!alive()) return;
-        if (!next.length) { await say(talk(L(), 'not_understood'), my); continue; }
-        // Keep numbers already collected if the correction didn't mention them.
-        put(next.map((x) => {
-          const old = prev.find((o) => (o.customerId && o.customerId === x.customerId) || o.customerName === x.customerName);
-          return { ...x, phone: x.phone || old?.phone, noPhone: old?.noPhone };
-        }));
+        const before = JSON.stringify(es);
+        // 3a. A name fix ("it's Yohan, not Johan") is applied right here: free and exact.
+        const fix = change.map(nameFix).find(Boolean);
+        const target = fix
+          ? es.length === 1
+            ? 0
+            : fix.wrong
+              ? es.findIndex((x) => similarity(x.customerName, fix.wrong!) >= 0.6)
+              : -1
+          : -1;
+        if (fix && target >= 0 && normName(es[target].customerName) !== normName(fix.right)) {
+          put(es.map((x, j) => (j === target ? renameEntry(x, fix.right, d.customers) : x)));
+        } else {
+          // 3b. Anything else: Sarvam edits the current entries with the correction (one small call).
+          if (!key) { await say(talk(L(), 'ok_screen'), my); break; }
+          setState('thinking');
+          setLine(change[0]);
+          const prev = es;
+          const next = await correct(key, d.settings.llmModel, d, ref.current.transcript, es, change.slice(0, 3)).catch(() => [] as DraftEntry[]);
+          if (!alive()) return;
+          if (next.length)
+            put(next.map((x) => {
+              const old = prev.find((o) => (o.customerId && o.customerId === x.customerId) || normName(o.customerName) === normName(x.customerName));
+              return { ...x, phone: x.phone || old?.phone, noPhone: old?.noPhone };
+            }));
+        }
+        if (JSON.stringify(es) === before) {
+          // Nothing changed: don't go round in circles.
+          await say(talk(L(), 'not_understood') + ' ' + talk(L(), 'ok_screen'), my);
+          break;
+        }
         asked = es.map(() => new Set());
       }
     } finally {

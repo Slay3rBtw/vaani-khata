@@ -7,7 +7,7 @@
 import { File, UploadType } from 'expo-file-system';
 import { waitForFile } from './audio';
 import { Platform } from 'react-native';
-import { AiEntry, AppData, Customer, Draft, DraftEntry, draftFromAi, newId, offlineParse, Product, SpeechLang, balances, fmtDate } from './logic';
+import { AiEntry, AppData, Customer, Draft, DraftEntry, draftFromAi, newId, normName, offlineParse, Product, SpeechLang, balances, fmtDate } from './logic';
 
 const BASE = 'https://api.sarvam.ai';
 
@@ -174,6 +174,45 @@ export async function extract(key: string, model: string, d: AppData, transcript
   return entries
     .map((e) => (hint && !e.customer_id && !e.customer_name ? { ...e, customer_id: hint.id, customer_name: hint.name } : e))
     .map((e) => draftFromAi(e, ctx))
+    .filter((e) => e.total || e.paid || e.items.length);
+}
+
+/**
+ * A spoken correction on the check screen ("no, paid 300", "Fatima also took milk"). The model edits the
+ * current entries rather than re-reading the note, and a corrected name is kept exactly as said.
+ */
+export async function correct(key: string, model: string, d: AppData, transcript: string, current: DraftEntry[], said: string[]): Promise<DraftEntry[]> {
+  if (!key) throw new AiError('No Sarvam API key.', 'nokey');
+  const now = current.map((e) => ({ customer_id: e.customerId, customer_name: e.customerName, type: e.kind, items: e.items.map((i) => ({ name: i.name, qty: i.qty ?? null, unit: i.unit ?? null, rate: i.rate ?? null, amount: i.amount ?? null })), total: e.total, paid: e.paid, balance_stated: null, due_in_days: null, note: e.note ?? null, phone: e.phone ?? null, confidence: 1 }));
+  const body: any = {
+    model: model || 'sarvam-105b',
+    messages: [
+      { role: 'system', content: SYSTEM },
+      {
+        role: 'user',
+        content:
+          contextBlock(d) +
+          '\n\nORIGINAL NOTE:\n' + transcript +
+          '\n\nCURRENT ENTRIES (what the app understood so far):\n' + JSON.stringify({ entries: now }) +
+          '\n\nCORRECTION SPOKEN BY THE SHOPKEEPER' + (said.length > 1 ? ' (speech recognition alternatives, best first)' : '') + ':\n' + said.map((x) => '- ' + x).join('\n') +
+          '\n\nApply the correction to the CURRENT ENTRIES and return all entries in the same JSON shape. The correction always wins over the original note. Change only what the shopkeeper corrected. If they correct a customer name, write the new name exactly as they said it now (Latin letters) and set customer_id to null unless that corrected name is exactly a listed customer; never swap it for a similar-sounding listed name.',
+      },
+    ],
+    temperature: 0.1,
+    max_tokens: 2500,
+    response_format: { type: 'json_object' },
+  };
+  if (body.model === 'sarvam-105b') body.reasoning_effort = 'low';
+  const r = await post('/v2/chat/completions', key, { body, json: true }, 60000);
+  const parsed = parseJson(r?.choices?.[0]?.message?.content || '');
+  const entries: AiEntry[] = Array.isArray(parsed?.entries) ? parsed.entries : [];
+  const ctx = { customers: d.customers, products: d.products };
+  return entries
+    .map((e) => {
+      // A name that didn't change keeps its customer; a changed one must match exactly or becomes new.
+      const same = current.find((c) => c.customerName && normName(c.customerName) === normName(e.customer_name || ''));
+      return same ? { ...draftFromAi({ ...e, customer_id: same.customerId }, ctx), customerId: same.customerId, customerName: same.customerName, isNewCustomer: same.isNewCustomer } : draftFromAi(e, ctx, Date.now(), true);
+    })
     .filter((e) => e.total || e.paid || e.items.length);
 }
 
